@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071526">
+  <title>Meu Plano Híbrido</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-icon">⚡</span><span><b>MEU PLANO</b><small>FORÇA • CORRIDA • MOVIMENTO</small></span></a>
+  <button id="themeBtn" class="ghost" aria-label="Alternar tema">☾ Tema</button>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">SEU GUIA DE TREINO</p>
+      <h1>Construa força.<br><span>Ganhe resistência.</span></h1>
+      <p>Uma trajetória que combina Fullbody, corrida para 5 km, calistenia e um dia de condicionamento estilo CrossFit — com espaço para registrar sua evolução.</p>
+      <a class="primary" href="#semana">Ver minha semana ↓</a>
+    </div>
+    <div class="hero-stats">
+      <div><strong>3×</strong><span>Fullbody</span></div>
+      <div><strong>2×</strong><span>Corrida</span></div>
+      <div><strong>1×</strong><span>Calistenia / WOD</span></div>
+      <div><strong>1×</strong><span>Recuperação</span></div>
+    </div>
+  </section>
+
+  <section class="notice"><b>Como usar:</b> selecione um dia, marque cada exercício concluído e registre o que fez. Seu progresso fica salvo neste navegador/dispositivo.</section>
+
+  <section id="semana" class="section">
+    <div class="section-heading"><div><p class="eyebrow">PLANEJAMENTO</p><h2>Sua semana integrada</h2></div><span class="muted">Toque em um dia para ver os detalhes</span></div>
+    <div id="dayTabs" class="day-tabs"></div>
+    <div id="dayPanel" class="day-panel"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-heading"><div><p class="eyebrow">EVOLUÇÃO</p><h2>Trajetória de 8 semanas</h2></div><span class="muted">Ajuste a carga sem sacrificar a técnica</span></div>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Seu painel de progresso</h2></div><button id="resetBtn" class="ghost">Limpar registros</button></div>
+    <div class="progress-grid">
+      <article class="progress-card"><span class="muted">Treinos marcados</span><strong id="doneCount">0</strong><div class="progress-track"><i id="doneBar"></i></div><small>Meta sugerida: 6 sessões por semana</small></article>
+      <article class="progress-card"><span class="muted">Corridas registradas</span><strong id="runCount">0</strong><div class="field-row"><label for="distance">Distância desta corrida (km)</label><input id="distance" type="number" min="0" step="0.1" placeholder="ex.: 2.5"></div><div class="field-row"><label for="runTime">Tempo (minutos)</label><input id="runTime" type="number" min="0" step="1" placeholder="ex.: 20"></div><button id="saveRun" class="primary small">Salvar corrida</button><p id="runMessage" class="muted"></p></article>
+      <article class="progress-card"><span class="muted">Meta principal</span><strong>5 km</strong><p>Progrida de forma gradual. Caminhar nas recuperações faz parte do plano; a meta é terminar correndo de maneira confortável.</p></article>
+    </div>
+  </section>
+  <footer>Feito para acompanhar sua rotina. A planilha orienta o treino; dor aguda, tontura ou falta de ar incomum são sinais para parar e buscar orientação.</footer>
+</main>
+<div id="timer" class="timer" hidden><span>DESCANSO</span><strong id="timerValue">01:00</strong><div><button id="pauseTimer" class="ghost">Pausar</button><button id="closeTimer" class="ghost">Fechar</button></div></div>
+<script src="app.js"></script>
+</body>
+</html>
