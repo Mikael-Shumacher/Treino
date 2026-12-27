@@ -1563,3 +1563,102 @@ body.light .toggle-tag.on-y { color: #047857; }
   font-size: 12.5px;
 }
 .settings-row:last-child { border-bottom: none; }
+
+/* Session Timer Reset Pill Group */
+.session-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn.mini-reset {
+  min-width: 28px;
+  width: auto;
+  padding: 0 7px;
+  height: 29px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 999px;
+  color: var(--cardio);
+  border-color: rgba(251, 146, 60, 0.45);
+}
+
+/* Combat Drills, Rounds & Curated Videos */
+.round-plan-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--row-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.round-plan-item.done {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: var(--lime-dim);
+}
+.round-plan-item.done strong {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.yt-video-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--row-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  transition: border-color 0.15s;
+}
+.yt-video-card:hover { border-color: var(--lutas); }
+
+.yt-badge {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+body.light .yt-badge { color: #be123c; }
+
+/* Storage Status & Danger Zone */
+.storage-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--lime-dim);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 11.5px;
+}
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+body.light .btn-danger { color: #b91c1c; }
+
+/* Live Consumed Macro Bars */
+.macro-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.macro-mini-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.macro-mini-bar .progress-meta { font-size: 11px; }
+.macro-mini-bar .progress-track { height: 6px; }

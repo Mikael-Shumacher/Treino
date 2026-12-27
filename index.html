@@ -26,10 +26,14 @@
       </div>
       <div class="topbar-actions">
         <button id="btnThemeToggle" class="icon-btn" title="Alternar tema claro/escuro" aria-label="Alternar tema">☾</button>
-        <button id="btnSessionTimer" class="pill-btn" title="Cronômetro do treino">
-          <span class="dot-live" id="sessionDot"></span>
-          <span id="sessionClock">00:00</span>
-        </button>
+        <div class="session-pill-group">
+          <button id="btnSessionTimer" class="pill-btn" title="Iniciar ou pausar cronômetro do treino">
+            <span class="dot-live" id="sessionDot"></span>
+            <span id="sessionClock">00:00</span>
+          </button>
+          <button id="btnSessionRewind" class="icon-btn mini-reset hidden" title="Voltar 1 minuto no cronômetro" aria-label="Voltar 1 minuto">-1m</button>
+          <button id="btnSessionReset" class="icon-btn mini-reset hidden" title="Zerar tempo de treino" aria-label="Zerar tempo de treino">↺</button>
+        </div>
         <button id="btnInstallPwa" class="pill-btn accent hidden" title="Instalar no celular">Instalar</button>
       </div>
     </header>

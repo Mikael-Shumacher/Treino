@@ -8,7 +8,8 @@ window.HYBRID_DATA = {
     corrida: 'Corrida',
     cardio: 'Cardio',
     yoga: 'Yoga Flex',
-    mobilidade: 'Mobilidade'
+    mobilidade: 'Mobilidade',
+    lutas: 'Lutas'
   },
 
   EXERCISES: {
@@ -954,6 +955,104 @@ window.HYBRID_DATA = {
       defaultRest: 15,
       kind: 'mobility',
       cues: 'Solta o tendão de Aquiles para a próxima semana de corridas.'
+    },
+
+    // === LUTAS (BOXE & MUAY THAI — GIFS REAIS OFFLINE) ===
+    boxe_passos: {
+      id: 'boxe_passos',
+      name: 'Footwork — Passos de Boxeador',
+      modality: 'lutas',
+      muscle: 'Agilidade, Base e Cardio de Luta',
+      gif: './assets/gifs/boxe-passos.gif',
+      defaultSets: 3,
+      defaultReps: '60',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'Mantenha o peso na ponta dos pés, guarda alta no rosto e deslocamento leve sem cruzar as pernas.'
+    },
+    boxe_sombra: {
+      id: 'boxe_sombra',
+      name: 'Boxe Sombra (Shadow Boxing)',
+      modality: 'lutas',
+      muscle: 'Coordenação, Guarda e Condicionamento',
+      gif: './assets/gifs/boxe-sombra.gif',
+      defaultSets: 3,
+      defaultReps: '180',
+      defaultRest: 60,
+      kind: 'bodyweight',
+      cues: 'Combine jab, direto, cruzado e movimentação de cabeça. Respire forte a cada golpe!'
+    },
+    boxe_jab: {
+      id: 'boxe_jab',
+      name: 'Jab Rápido (Mão da Frente)',
+      modality: 'lutas',
+      muscle: 'Velocidade, Distância e Ombros',
+      gif: './assets/gifs/boxe-jab.gif',
+      defaultSets: 4,
+      defaultReps: '30',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'Estale o jab em linha reta girando o punho no final e puxando imediatamente de volta para o queixo.'
+    },
+    boxe_direto: {
+      id: 'boxe_direto',
+      name: 'Direto de Direita (Cross)',
+      modality: 'lutas',
+      muscle: 'Potência, Rotação de Quadril e Core',
+      gif: './assets/gifs/boxe-direto.gif',
+      defaultSets: 4,
+      defaultReps: '25',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'A potência vem do pé de trás girando junto com o quadril! Mantenha a mão da frente protegendo o rosto.'
+    },
+    boxe_cruzado: {
+      id: 'boxe_cruzado',
+      name: 'Cruzado (Hook)',
+      modality: 'lutas',
+      muscle: 'Core Oblíquo, Peito e Ombros',
+      gif: './assets/gifs/boxe-cruzado.gif',
+      defaultSets: 4,
+      defaultReps: '20',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'Cotovelo na altura do punho a 90°, gire o tronco em bloco sem abrir demais o braço.'
+    },
+    boxe_gancho: {
+      id: 'boxe_gancho',
+      name: 'Gancho / Uppercut',
+      modality: 'lutas',
+      muscle: 'Pernas, Core e Explosão Curta',
+      gif: './assets/gifs/boxe-gancho.gif',
+      defaultSets: 4,
+      defaultReps: '20',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'Use um leve agachamento de pernas para impulsionar o gancho de baixo para cima.'
+    },
+    boxe_socos: {
+      id: 'boxe_socos',
+      name: 'Sequência Rápida de Socos (Burnout)',
+      modality: 'lutas',
+      muscle: 'Resistência de Ombros e Pulmão',
+      gif: './assets/gifs/boxe-socos.gif',
+      defaultSets: 4,
+      defaultReps: '40',
+      defaultRest: 30,
+      kind: 'bodyweight',
+      cues: 'Cadência alta e contínua no final do round mantendo os ombros protegendo o queixo.'
+    },
+    muay_chute_gancho: {
+      id: 'muay_chute_gancho',
+      name: 'Chute Circular / Gancho (Muay Thai)',
+      modality: 'lutas',
+      muscle: 'Quadril, Core e Potência de Chute',
+      gif: './assets/gifs/muay-chute-gancho.gif',
+      defaultSets: 4,
+      defaultReps: '16',
+      defaultRest: 45,
+      kind: 'bodyweight',
+      cues: 'Gire completamente o pé de apoio abrindo o quadril e retorne à base equilibrada.'
     }
   },
 
@@ -1192,7 +1291,8 @@ window.HYBRID_DATA = {
       id: 'meal_1',
       time: '07:00 • Café da Manhã',
       title: 'Ovos + Aveia com Banana + Café',
-      macros: '~32g Prot • ~55g Carbo • ~16g Gord',
+      macros: '~490 kcal • 32g P • 55g C • 16g G',
+      kcal: 490, p: 32, c: 55, f: 16,
       items: [
         '3 ovos inteiros mexidos ou cozidos',
         '1 banana prata/nanica amassada com 40g de aveia em flocos e canela',
@@ -1204,7 +1304,8 @@ window.HYBRID_DATA = {
       id: 'meal_2',
       time: '12:30 • Almoço (Base Forte)',
       title: 'Arroz + Feijão + Frango/Carne Moída + Salada',
-      macros: '~45g Prot • ~80g Carbo • ~15g Gord',
+      macros: '~635 kcal • 45g P • 80g C • 15g G',
+      kcal: 635, p: 45, c: 80, f: 15,
       items: [
         '150g a 200g de arroz branco cozido + 100g de feijão carioca/preto',
         '150g de peito de frango grelhado (ou sobrecoxa sem pele / patinho / acém moído)',
@@ -1216,7 +1317,8 @@ window.HYBRID_DATA = {
       id: 'meal_3',
       time: '16:00 • Pré-Treino (Energia pro Cardio)',
       title: 'Carboidrato Rápido + Cafeína',
-      macros: '~12g Prot • ~50g Carbo • ~8g Gord',
+      macros: '~320 kcal • 12g P • 50g C • 8g G',
+      kcal: 320, p: 12, c: 50, f: 8,
       items: [
         '2 bananas + 30g de aveia (ou 1 pão francês com 1 col. sopa de pasta de amendoim / doce de leite)',
         '200ml de café preto (30–40 min antes do treino)',
@@ -1228,7 +1330,8 @@ window.HYBRID_DATA = {
       id: 'meal_4',
       time: '20:00 • Pós-Treino / Jantar',
       title: 'Recuperação Muscular + Reposição de Glicogênio',
-      macros: '~45g Prot • ~70g Carbo • ~14g Gord',
+      macros: '~585 kcal • 45g P • 70g C • 14g G',
+      kcal: 585, p: 45, c: 70, f: 14,
       items: [
         '150g de arroz, macarrão ou batata inglesa/mandioca cozida',
         '150g de frango desfiado, carne moída ou 1 lata de sardinha/atum + 2 ovos',
@@ -1240,13 +1343,21 @@ window.HYBRID_DATA = {
       id: 'meal_5',
       time: '22:00 • Ceia Econômica (Opcional)',
       title: 'Proteína Leve para o Sono',
-      macros: '~22g Prot • ~20g Carbo • ~10g Gord',
+      macros: '~260 kcal • 22g P • 20g C • 10g G',
+      kcal: 260, p: 22, c: 20, f: 10,
       items: [
         '1 pote de iogurte natural (ou 250ml de leite) + 20g de aveia ou 1 fruta (maçã/mamão)',
         'OU 2 a 3 ovos cozidos / 1 dose de albumina ou whey concentrado'
       ],
       swap: 'Se já bateu a proteína no jantar, pode fazer só um chá ou 1 fruta leve.'
     }
+  ],
+
+  MEAL_PREP_TIPS: [
+    'Domingo (1h): cozinhe 1,5 kg de peito/sobrecoxa desfiada + 1 kg de arroz + feijão para 5 dias.',
+    'Ovos cozidos prontos na geladeira (12 un.) salvam qualquer dia corrido sem gastar com lanche.',
+    'Beterraba cozida ou suco de beterraba + limão 2h antes da corrida melhora o fôlego gastando centavos.',
+    'Compre frutas da estação e aveia/amendoim a granel para reduzir até 40% da conta do mercado.'
   ],
 
   GROCERY_CATEGORIES: [
@@ -1372,7 +1483,7 @@ window.HYBRID_DATA = {
     }
   },
 
-  // === ABA FUTURA: LUTAS (BOXE, MUAY THAI, JIU-JITSU) ===
+  // === ABA COMPLETA DE LUTAS: BOXE, MUAY THAI & JIU-JITSU ===
   COMBAT_ARTS: {
     boxe: {
       id: 'boxe',
@@ -1381,12 +1492,32 @@ window.HYBRID_DATA = {
       roundSec: 180,
       restSec: 60,
       rounds: 6,
-      tagline: 'Guarda, footwork, combinações e condicionamento de rounds.',
-      roadmap: [
-        { title: 'Fundamentos & Guarda', desc: 'Base, jab, direto, cruzado, gancho e esquivas (em breve)' },
-        { title: 'Combos de Sombra & Saco', desc: 'Sequências guiadas de 3 min com chamadas automáticas' },
-        { title: 'Footwork & Pular Corda', desc: 'Integração direta com seus vídeos de corda e cardio' },
-        { title: 'Sparring & Condicionamento', desc: 'Registro de rounds, evolução técnica e intensidade' }
+      tagline: 'Guarda, footwork, combinações de golpes e rounds de 3×1 min.',
+      drills: ['boxe_passos', 'boxe_sombra', 'boxe_jab', 'boxe_direto', 'boxe_cruzado', 'boxe_gancho', 'boxe_socos', 'pular_corda'],
+      clipIds: ['pular_corda_forma', 'pular_corda_aquecimento'],
+      roundsPlan: [
+        { id: 'bx_r1', title: 'Round 1 (3 min) — Aquecimento & Footwork', desc: 'Pular corda + passos de boxeador + movimentação sem cruzar os pés' },
+        { id: 'bx_r2', title: 'Round 2 (3 min) — Sombra: Jab (1) e 1-2', desc: 'Foco em distância, retorno rápido da mão no queixo e giro de quadril' },
+        { id: 'bx_r3', title: 'Round 3 (3 min) — Combos 1-2-3 + Esquiva', desc: 'Jab + Direto + Cruzado + esquiva lateral (slip) ou pêndulo' },
+        { id: 'bx_r4', title: 'Round 4 (3 min) — Saco / Sombra Potência', desc: 'Sequências curtas explosivas (1-2-Gancho-Cruzado) na linha de cintura e cabeça' },
+        { id: 'bx_r5', title: 'Round 5 (3 min) — Defesa & Contra-Golpe', desc: 'Bloqueio fechado + passo atrás + contra-ataque imediato de direto/cruzado' },
+        { id: 'bx_r6', title: 'Round 6 (3 min) — Burnout + Core', desc: '30s socos rápidos + 30s movimentação (×3) + 2 min de prancha/abdominal' }
+      ],
+      techniques: [
+        { id: 'bx_t1', name: 'Base equilibrada, queixo colado e guarda alta' },
+        { id: 'bx_t2', name: 'Jab rápido estalado sem telegrafar' },
+        { id: 'bx_t3', name: 'Direto (Cross) girando pé de trás e quadril' },
+        { id: 'bx_t4', name: 'Cruzado (Hook) curto com cotovelo a 90°' },
+        { id: 'bx_t5', name: 'Gancho (Uppercut) impulsionado pelas pernas' },
+        { id: 'bx_t6', name: 'Esquiva lateral (Slip) e Pêndulo (Bob & Weave)' },
+        { id: 'bx_t7', name: 'Combo 1-2-3-2 fluido saindo do ângulo' }
+      ],
+      videos: [
+        { title: 'Fundamentos do Boxe: Base, Guarda e Postura', channel: 'Aula Técnica', url: 'https://www.youtube.com/results?search_query=boxe+iniciante+base+guarda+movimentacao+aula' },
+        { title: 'Como Bater Jab, Direto, Cruzado e Gancho', channel: 'Golpes Básicos', url: 'https://www.youtube.com/results?search_query=como+bater+jab+direto+cruzado+gancho+boxe' },
+        { title: 'Treino Guiado de Boxe Sombra (15 min)', channel: 'Treino em Casa', url: 'https://www.youtube.com/results?search_query=treino+boxe+sombra+guiado+rounds+portugues' },
+        { title: 'Esquivas, Pêndulo e Defesa no Boxe', channel: 'Defesa', url: 'https://www.youtube.com/results?search_query=esquiva+pendulo+defesa+boxe+treino' },
+        { title: 'Melhores Combinações no Saco de Pancada', channel: 'Saco & Potência', url: 'https://www.youtube.com/results?search_query=combinacoes+boxe+saco+de+pancada+treino' }
       ]
     },
     muaythai: {
@@ -1397,11 +1528,30 @@ window.HYBRID_DATA = {
       restSec: 60,
       rounds: 5,
       tagline: 'A arte das 8 armas: socos, chutes, joelhos, cotovelos e clinch.',
-      roadmap: [
-        { title: 'Chutes & Joelho', desc: 'Teep, low kick, middle kick e combinações de 8 armas' },
-        { title: 'Clinch & Core', desc: 'Força de pescoço, pegada e resistência isométrica' },
-        { title: 'Drills de Aparador / Saco', desc: 'Rounds de 3×1 min com foco em potência e cadência' },
-        { title: 'Mobilidade de Quadril', desc: 'Conectado aos seus vídeos de Pombo, Sapo e Yoga Flex' }
+      drills: ['muay_chute_gancho', 'boxe_sombra', 'boxe_socos', 'corrida_joelhos_altos', 'pular_corda', 'burpees'],
+      clipIds: ['pombo', 'flexor_quadril_pe', 'pular_corda_forma'],
+      roundsPlan: [
+        { id: 'mt_r1', title: 'Round 1 (3 min) — Corda + Base Thai & Marcha', desc: 'Ritmo Thai leve nos pés + soltura de quadril para chutes altos' },
+        { id: 'mt_r2', title: 'Round 2 (3 min) — Sombra 8 Armas', desc: 'Alternar socos, teeps (chute frontal), joelhadas e cotovelos curtos' },
+        { id: 'mt_r3', title: 'Round 3 (3 min) — Combos Mão + Chute', desc: 'Jab + Direto + Low Kick / Jab + Cruzado + Chute Circular na costela' },
+        { id: 'mt_r4', title: 'Round 4 (3 min) — Clinch, Joelhos & Bloqueio', desc: 'Simulação de clinch com joelhadas fortes + elevação de bloqueio (Check)' },
+        { id: 'mt_r5', title: 'Round 5 (3 min) — Sparring Técnico / Saco Forte', desc: 'Sequências de 4 golpes + 10 chutes alternados rápidos ao final do round' }
+      ],
+      techniques: [
+        { id: 'mt_t1', name: 'Base alta Thai e guarda protegendo têmporas' },
+        { id: 'mt_t2', name: 'Teep (Chute frontal) com perna da frente e de trás' },
+        { id: 'mt_t3', name: 'Chute Circular (Low/Middle Kick) girando o pé de apoio' },
+        { id: 'mt_t4', name: 'Bloqueio de canela (Check) com cotovelo fechado no joelho' },
+        { id: 'mt_t5', name: 'Joelhada direta e lateral com projeção de quadril' },
+        { id: 'mt_t6', name: 'Cotovelada horizontal e descendente na curta distância' },
+        { id: 'mt_t7', name: 'Combo Jab-Direto-Cruzado + Low Kick pesado' }
+      ],
+      videos: [
+        { title: 'Fundamentos do Muay Thai: Base, Guarda e Marcha', channel: 'Aula Técnica', url: 'https://www.youtube.com/results?search_query=muay+thai+iniciante+base+guarda+tecnica' },
+        { title: 'Como Chutar Forte no Muay Thai (Low e Middle Kick)', channel: 'Chutes', url: 'https://www.youtube.com/results?search_query=como+chutar+muay+thai+low+kick+middle+kick+tecnica' },
+        { title: 'Teep (Chute Frontal) e Controle de Distância', channel: 'Distância', url: 'https://www.youtube.com/results?search_query=teep+chute+frontal+muay+thai+como+fazer' },
+        { title: 'Clinch, Joelhadas e Cotoveladas no Muay Thai', channel: 'Curta Distância', url: 'https://www.youtube.com/results?search_query=clinch+joelhada+cotovelada+muay+thai+aula' },
+        { title: 'Treino Completo de Sombra Muay Thai (5 Rounds)', channel: 'Treino Guiado', url: 'https://www.youtube.com/results?search_query=treino+sombra+muay+thai+5+rounds+em+casa' }
       ]
     },
     jiujitsu: {
@@ -1411,12 +1561,32 @@ window.HYBRID_DATA = {
       roundSec: 300,
       restSec: 60,
       rounds: 5,
-      tagline: 'Posições, transições, pegada, mobilidade e rolas de 5 minutos.',
-      roadmap: [
-        { title: 'Mapa de Posições', desc: 'Guarda fechada, meia-guarda, passagem, montada e costas' },
-        { title: 'Diário de Rolas', desc: 'Registre finalizações, raspagens e pontos a melhorar' },
-        { title: 'Força de Pegada & Core', desc: 'Integração com Barra Fixa, Rosca Inversa e L-Sit' },
-        { title: 'Mobilidade p/ Tatame', desc: 'Quadril, coluna e pescoço com seus vídeos de Yoga Flex' }
+      tagline: 'Drills de solo, mapa de posições, pegada e rolas de 5×1 min.',
+      drills: ['quadril_90_90', 'postura_sapo', 'rotacao_espinhal', 'barra_fixa', 'barra_fixa_lsit', 'abdominal_inferior'],
+      clipIds: ['pombo', 'happy_baby', 'bridge_yoga', 'limpadores_parabrisa'],
+      roundsPlan: [
+        { id: 'bjj_r1', title: 'Bloco 1 (8 min) — Aquecimento de Tatame Solo', desc: 'Fuga de quadril (camarão) ida/volta + Ponte/Upa + Levantada técnica' },
+        { id: 'bjj_r2', title: 'Bloco 2 (10 min) — Drills de Posição & Transição', desc: 'Repetições limpas de passagem de guarda ou raspagem da semana (20× cada lado)' },
+        { id: 'bjj_r3', title: 'Bloco 3 (3×3 min) — Rolas Específicos (Posicional)', desc: 'Começar sempre na Guarda Fechada ou 100kg: quem passa/raspa reinicia' },
+        { id: 'bjj_r4', title: 'Bloco 4 (5×5 min) — Rolas Livres (Sparring)', desc: '5 rolas de 5 min com 1 min de descanso focando em respiração e postura' },
+        { id: 'bjj_r5', title: 'Bloco 5 (10 min) — Descompressão Lombar & Quadril', desc: 'MP4 Bebê Feliz + Pombo + Ponte (previne lesões de lombar e joelho!)' }
+      ],
+      techniques: [
+        { id: 'bjj_t1', name: 'Fuga de quadril (Camarão / Shrimp) dos dois lados' },
+        { id: 'bjj_t2', name: 'Levantada técnica protegendo o rosto' },
+        { id: 'bjj_t3', name: 'Escape da Montada (Upa + Reposição cotovelo-joelho)' },
+        { id: 'bjj_t4', name: 'Raspagem Tesoura e Pêndulo na Guarda Fechada' },
+        { id: 'bjj_t5', name: 'Passagem Toreando e Passagem de Pressão (Over-Under)' },
+        { id: 'bjj_t6', name: 'Estabilização nos 100 kg e Controle da Montada' },
+        { id: 'bjj_t7', name: 'Pegada das Costas (Ganchos/Seatbelt) + Mata-Leão' },
+        { id: 'bjj_t8', name: 'Defesas básicas: Armlock, Triângulo e Guilhotina' }
+      ],
+      videos: [
+        { title: 'Drills Solo de Jiu-Jitsu (Fuga de Quadril, Upa e Levantada)', channel: 'Solo em Casa', url: 'https://www.youtube.com/results?search_query=drills+solo+jiu+jitsu+fuga+de+quadril+levantada+tecnica' },
+        { title: '3 Raspagens Essenciais da Guarda Fechada', channel: 'Guarda', url: 'https://www.youtube.com/results?search_query=raspagens+guarda+fechada+jiu+jitsu+basico' },
+        { title: 'Passagens de Guarda Fundamentais (Toreando & Pressão)', channel: 'Passagem', url: 'https://www.youtube.com/results?search_query=passagem+de+guarda+basica+jiu+jitsu+toreando' },
+        { title: 'Escapes de Montada e 100 kg no Jiu-Jitsu', channel: 'Defesa', url: 'https://www.youtube.com/results?search_query=saida+montada+100kg+jiu+jitsu+upa+fuga+quadril' },
+        { title: 'Estratégia para Rolas e Sparring (Respiração e Postura)', channel: 'Rolas / Sparring', url: 'https://www.youtube.com/results?search_query=dicas+para+rolas+sparring+jiu+jitsu+iniciante' }
       ]
     }
   }
