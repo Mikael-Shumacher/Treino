@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hybridfit-shell-v7';
-const MEDIA_CACHE = 'hybridfit-media-v7';
+const CACHE_NAME = 'hybridfit-shell-v8';
+const MEDIA_CACHE = 'hybridfit-media-v8';
 
 const SHELL_ASSETS = [
   './',
