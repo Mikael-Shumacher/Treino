@@ -1,9 +1,0 @@
-MEU PLANO HÍBRIDO — guia rápido
-
-1. Extraia o ZIP.
-2. Abra index.html no navegador (Chrome, Firefox ou Edge).
-3. Para usar no celular, envie a pasta para uma hospedagem estática ou abra os arquivos localmente com um app compatível.
-4. Os registros ficam salvos no localStorage do navegador/dispositivo. Se limpar os dados do navegador, os registros podem ser apagados.
-5. Os botões “Ver execução” abrem pesquisas de demonstrações no YouTube; o site não baixa GIFs externos automaticamente.
-
-A rotina é uma proposta de organização baseada nas planilhas enviadas. O dia de CrossFit foi mantido como WOD opcional e leve no sábado, depois da corrida; se houver fadiga, pule o circuito. Não aumente intensidade e volume ao mesmo tempo. Procure orientação de profissional de Educação Física para ajustar o plano à sua condição.

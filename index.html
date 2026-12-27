@@ -1,57 +1,154 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#071526">
-  <title>Meu Plano Híbrido</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="HybridFit — Treino Híbrido (Musculação, Calistenia, CrossFit, Corrida, Lutas, Yoga Flex e Dieta)." />
+  <title>HybridFit — Meu Plano Híbrido</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
-<header class="topbar">
-  <a class="brand" href="#"><span class="brand-icon">⚡</span><span><b>MEU PLANO</b><small>FORÇA • CORRIDA • MOVIMENTO</small></span></a>
-  <button id="themeBtn" class="ghost" aria-label="Alternar tema">☾ Tema</button>
-</header>
-<main>
-  <section class="hero">
-    <div class="hero-copy">
-      <p class="eyebrow">SEU GUIA DE TREINO</p>
-      <h1>Construa força.<br><span>Ganhe resistência.</span></h1>
-      <p>Uma trajetória que combina Fullbody, corrida para 5 km, calistenia e um dia de condicionamento estilo CrossFit — com espaço para registrar sua evolução.</p>
-      <a class="primary" href="#semana">Ver minha semana ↓</a>
+  <div class="app-shell">
+    <!-- Clean Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">⚡</div>
+        <div>
+          <h1 class="brand-title">MEU PLANO HÍBRIDO</h1>
+          <p class="brand-sub">Força • Corrida • Movimento • Lutas</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnThemeToggle" class="icon-btn" title="Alternar tema claro/escuro" aria-label="Alternar tema">☾</button>
+        <button id="btnSessionTimer" class="pill-btn" title="Cronômetro do treino">
+          <span class="dot-live" id="sessionDot"></span>
+          <span id="sessionClock">00:00</span>
+        </button>
+        <button id="btnInstallPwa" class="pill-btn accent hidden" title="Instalar no celular">Instalar</button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="mainContent" class="main-content" role="main"></main>
+
+    <!-- Floating Rest Timer Dock -->
+    <div id="restDock" class="rest-dock hidden" aria-live="polite">
+      <div class="rest-dock-progress" id="restDockBar"></div>
+      <div class="rest-dock-inner">
+        <div class="rest-dock-left">
+          <span class="rest-label">DESCANSO</span>
+          <strong class="rest-time" id="restDisplay">01:00</strong>
+        </div>
+        <div class="rest-dock-controls">
+          <button class="dock-btn" data-rest-delta="-15">-15s</button>
+          <button class="dock-btn" data-rest-delta="15">+15s</button>
+          <button class="dock-btn primary" id="btnRestToggle">Pausar</button>
+          <button class="dock-btn close" id="btnRestClose" aria-label="Fechar descanso">✕</button>
+        </div>
+      </div>
     </div>
-    <div class="hero-stats">
-      <div><strong>3×</strong><span>Fullbody</span></div>
-      <div><strong>2×</strong><span>Corrida</span></div>
-      <div><strong>1×</strong><span>Calistenia / WOD</span></div>
-      <div><strong>1×</strong><span>Recuperação</span></div>
+
+    <!-- Clean 5-Tab Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Navegação principal">
+      <button class="nav-item active" data-tab="treino">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12" stroke-linecap="round"/></svg>
+        <span>Treino</span>
+      </button>
+      <button class="nav-item" data-tab="cardio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.5 4 8 4c2 0 3.4 1 4 2.4C12.6 5 14 4 16 4c3.5 0 6.5 3.5 5 7.5-2 5-9 9.5-9 9.5z" stroke-linejoin="round"/><path d="M8 12h2l1.5-3 2 6 1.5-3H17" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Cardio</span>
+      </button>
+      <button class="nav-item" data-tab="lutas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V8a2 2 0 0 0-2-2h-1V5a2 2 0 0 0-2-2H9a4 4 0 0 0-4 4v5a6 6 0 0 0 6 6h2a5 5 0 0 0 5-5v-2z" stroke-linejoin="round"/><path d="M8 21h8M9 18v3M15 18v3" stroke-linecap="round"/></svg>
+        <span>Lutas</span>
+      </button>
+      <button class="nav-item" data-tab="dieta">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 3v7a4 4 0 0 0 4 4v7M8 3v7M16 3v18M16 3c2.5 0 4 2.5 4 6s-1.5 5-4 5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Dieta</span>
+      </button>
+      <button class="nav-item" data-tab="hub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>
+        <span>Hub</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Fullscreen Exercise GIF Modal -->
+  <div id="gifModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalExTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="modalExBadge" class="badge">Academia</span>
+          <h2 id="modalExTitle" class="modal-title">Exercício</h2>
+          <p id="modalExMuscle" class="modal-sub">Músculo alvo</p>
+        </div>
+        <button class="icon-btn" id="btnCloseGifModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-gif-stage">
+        <img id="modalExGif" src="" alt="Demonstração do exercício" />
+      </div>
+      <div class="modal-body">
+        <p id="modalExCues" class="modal-cues"></p>
+        <div class="modal-actions" id="modalExActions"></div>
+      </div>
     </div>
-  </section>
+  </div>
 
-  <section class="notice"><b>Como usar:</b> selecione um dia, marque cada exercício concluído e registre o que fez. Seu progresso fica salvo neste navegador/dispositivo.</section>
-
-  <section id="semana" class="section">
-    <div class="section-heading"><div><p class="eyebrow">PLANEJAMENTO</p><h2>Sua semana integrada</h2></div><span class="muted">Toque em um dia para ver os detalhes</span></div>
-    <div id="dayTabs" class="day-tabs"></div>
-    <div id="dayPanel" class="day-panel"></div>
-  </section>
-
-  <section class="section">
-    <div class="section-heading"><div><p class="eyebrow">EVOLUÇÃO</p><h2>Trajetória de 8 semanas</h2></div><span class="muted">Ajuste a carga sem sacrificar a técnica</span></div>
-    <div class="timeline" id="timeline"></div>
-  </section>
-
-  <section class="section">
-    <div class="section-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Seu painel de progresso</h2></div><button id="resetBtn" class="ghost">Limpar registros</button></div>
-    <div class="progress-grid">
-      <article class="progress-card"><span class="muted">Treinos marcados</span><strong id="doneCount">0</strong><div class="progress-track"><i id="doneBar"></i></div><small>Meta sugerida: 6 sessões por semana</small></article>
-      <article class="progress-card"><span class="muted">Corridas registradas</span><strong id="runCount">0</strong><div class="field-row"><label for="distance">Distância desta corrida (km)</label><input id="distance" type="number" min="0" step="0.1" placeholder="ex.: 2.5"></div><div class="field-row"><label for="runTime">Tempo (minutos)</label><input id="runTime" type="number" min="0" step="1" placeholder="ex.: 20"></div><button id="saveRun" class="primary small">Salvar corrida</button><p id="runMessage" class="muted"></p></article>
-      <article class="progress-card"><span class="muted">Meta principal</span><strong>5 km</strong><p>Progrida de forma gradual. Caminhar nas recuperações faz parte do plano; a meta é terminar correndo de maneira confortável.</p></article>
+  <!-- Video Player Modal (Embedded MP4 Clips + Yoga Flex Local / Google Drive Cloud) -->
+  <div id="videoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="videoModalBadge" class="badge badge-yoga">Yoga Flex</span>
+          <h2 id="videoModalTitle" class="modal-title">Aula em Vídeo</h2>
+          <p id="videoModalPath" class="modal-sub"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseVideoModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="video-stage">
+        <video id="yogaVideoPlayer" controls playsinline preload="metadata"></video>
+        <iframe id="driveVideoIframe" class="drive-iframe hidden" allow="autoplay; fullscreen" allowfullscreen></iframe>
+        <div id="videoSourceControls" class="video-controls-bar">
+          <span id="videoSourceLabel" class="modal-sub">Reprodução direta</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-sm hidden" id="btnSwitchVideoSource">☁️ Player Drive</button>
+            <a class="btn btn-sm hidden" id="btnOpenInDrive" href="#" target="_blank" rel="noopener">Abrir Drive ↗</a>
+            <button class="btn btn-sm hidden" id="btnPickFallbackVideo">📁 Arquivo</button>
+          </div>
+        </div>
+      </div>
     </div>
-  </section>
-  <footer>Feito para acompanhar sua rotina. A planilha orienta o treino; dor aguda, tontura ou falta de ar incomum são sinais para parar e buscar orientação.</footer>
-</main>
-<div id="timer" class="timer" hidden><span>DESCANSO</span><strong id="timerValue">01:00</strong><div><button id="pauseTimer" class="ghost">Pausar</button><button id="closeTimer" class="ghost">Fechar</button></div></div>
-<script src="app.js"></script>
+  </div>
+
+  <!-- Machine / Custom Exercise Manager Modal -->
+  <div id="machineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="machineModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-academia">Minha Academia</span>
+          <h2 id="machineModalTitle" class="modal-title">Adicionar Máquina / Exercício</h2>
+          <p class="modal-sub">Crie um novo exercício ou adicione à sua rotina</p>
+        </div>
+        <button class="icon-btn" id="btnCloseMachineModal" aria-label="Fechar">✕</button>
+      </div>
+      <div id="machineModalBody" class="modal-body-stack"></div>
+    </div>
+  </div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="yogaFileInput" accept="video/*" class="hidden" />
+  <input type="file" id="backupImportInput" accept="application/json" class="hidden" />
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="./js/data.js"></script>
+  <script src="./js/app.js"></script>
 </body>
 </html>
