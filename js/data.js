@@ -514,7 +514,7 @@ window.HYBRID_DATA = {
       cues: 'Amplitude máxima! Alongue bem o calcanhar para baixo antes de subir na ponta dos pés.'
     },
 
-    // === CORE / ABDÔMEN ===
+    // === CORE / ABDÔMEN (Peso Corporal) ===
     abdominal_reto: {
       id: 'abdominal_reto',
       name: 'Abdominal Reto / Prancha',
@@ -522,9 +522,9 @@ window.HYBRID_DATA = {
       muscle: 'Reto Abdominal e Estabilização',
       gif: './assets/gifs/abdominal-reto.gif',
       defaultSets: 3,
-      defaultReps: '20 (ou 45s prancha)',
+      defaultReps: '20',
       defaultRest: 45,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Solte o ar ao subir enrolando a coluna (ou segure prancha isométrica com glúteos e abdômen firmes).'
     },
     abdominal_inferior: {
@@ -536,11 +536,11 @@ window.HYBRID_DATA = {
       defaultSets: 3,
       defaultReps: '15',
       defaultRest: 45,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Lombar colada no colchonete durante toda a descida das pernas.'
     },
 
-    // === CALISTENIA (Misturada com Musculação — sem precisar de máquina!) ===
+    // === CALISTENIA (Sem Máquina — Peso Corporal!) ===
     barra_fixa: {
       id: 'barra_fixa',
       name: 'Barra Fixa (Pull-Up)',
@@ -548,9 +548,9 @@ window.HYBRID_DATA = {
       muscle: 'Dorsais, Bíceps e Força Relativa',
       gif: './assets/gifs/barra-fixa.gif',
       defaultSets: 4,
-      defaultReps: '6-10',
+      defaultReps: '8',
       defaultRest: 90,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Comece o treino de costas na barra fixa! Movimento limpo, peito em direção à barra.'
     },
     paralela: {
@@ -560,9 +560,9 @@ window.HYBRID_DATA = {
       muscle: 'Peitoral Inferior, Tríceps e Ombros',
       gif: './assets/gifs/paralela.gif',
       defaultSets: 3,
-      defaultReps: '8-12',
+      defaultReps: '10',
       defaultRest: 75,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Incline levemente o tronco à frente para recrutar mais peito, ou fique mais reto para focar no tríceps.'
     },
     flexao: {
@@ -574,7 +574,7 @@ window.HYBRID_DATA = {
       defaultSets: 4,
       defaultReps: '15',
       defaultRest: 45,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Corpo em linha reta da cabeça ao calcanhar, peito próximo ao chão e subida explosiva.'
     },
     flexao_diamante: {
@@ -584,9 +584,9 @@ window.HYBRID_DATA = {
       muscle: 'Tríceps e Peitoral Interno',
       gif: './assets/gifs/flexao-diamante.gif',
       defaultSets: 3,
-      defaultReps: '10-15',
+      defaultReps: '12',
       defaultRest: 60,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Finalizador brutal de calistenia no dia de Peito & Tríceps! Mãos juntas abaixo do peito.'
     },
     flexao_declinada: {
@@ -596,9 +596,9 @@ window.HYBRID_DATA = {
       muscle: 'Peitoral Superior, Ombros e Core',
       gif: './assets/gifs/flexao-declinada.gif',
       defaultSets: 3,
-      defaultReps: '12-15',
+      defaultReps: '12',
       defaultRest: 60,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Pés apoiados no banco da academia, abdômen firme sem deixar a lombar ceder.'
     },
     hspu_parede: {
@@ -608,9 +608,9 @@ window.HYBRID_DATA = {
       muscle: 'Ombros e Controle Corporal',
       gif: './assets/gifs/hspu-parede.gif',
       defaultSets: 3,
-      defaultReps: '6-8',
+      defaultReps: '6',
       defaultRest: 75,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Se ainda estiver construindo força, faça em Pike Push-Up (pés no chão ou banco em V invertido).'
     },
     barra_fixa_lsit: {
@@ -622,7 +622,7 @@ window.HYBRID_DATA = {
       defaultSets: 3,
       defaultReps: '8',
       defaultRest: 60,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Sustente as pernas elevadas a 90° (ou joelhos dobrados se precisar) enquanto puxa ou segura isometria.'
     },
     pistol_apoiado: {
@@ -632,9 +632,9 @@ window.HYBRID_DATA = {
       muscle: 'Quadríceps Unilateral e Equilíbrio',
       gif: './assets/gifs/pistol-apoiado.gif',
       defaultSets: 3,
-      defaultReps: '8/lado',
+      defaultReps: '8',
       defaultRest: 60,
-      kind: 'strength',
+      kind: 'bodyweight',
       cues: 'Segure levemente na coluna do crossover/rack para equilíbrio e desça em uma perna só.'
     },
 
@@ -672,7 +672,7 @@ window.HYBRID_DATA = {
       defaultSets: 4,
       defaultReps: '15',
       defaultRest: 45,
-      kind: 'cardio',
+      kind: 'bodyweight',
       cues: 'Substitui o Box Jump sem precisar de caixa! Aterrisse macio amortecendo com quadril e tornozelos.'
     },
     burpees: {
@@ -684,7 +684,7 @@ window.HYBRID_DATA = {
       defaultSets: 4,
       defaultReps: '12',
       defaultRest: 45,
-      kind: 'cardio',
+      kind: 'bodyweight',
       cues: 'Ritmo constante, respire na descida e na subida sem prender o ar.'
     },
     polichinelos: {

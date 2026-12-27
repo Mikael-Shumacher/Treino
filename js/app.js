@@ -2,31 +2,66 @@
   'use strict';
 
   const DATA = window.HYBRID_DATA;
-  const STORAGE_KEY = 'hybridfit_v4_state';
+  const STORAGE_KEY = 'hybridfit_v5_state';
   const DAY_IDS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
+  const BW_LEVELS = [
+    'Peso corporal',
+    '+5kg extra',
+    '+10kg extra',
+    '+15kg extra',
+    '+20kg extra',
+    'Com elástico',
+    'Adaptado / Fácil',
+    'Explosivo',
+    'Isometria (seg)'
+  ];
+
+  function getDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatDateBR(dateKey) {
+    if (!dateKey || !dateKey.includes('-')) return dateKey || '';
+    const [y, m, d] = dateKey.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  const todayKey = getDateKey();
   const todayDayId = DAY_IDS[new Date().getDay()] || 'seg';
 
   function loadState() {
     try {
       const raw =
         localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem('hybridfit_v4_state') ||
         localStorage.getItem('hybridfit_v2_state') ||
         localStorage.getItem('hybridfit_v1_state');
       if (raw) {
         const p = JSON.parse(raw);
         return {
           selectedDay: p.selectedDay || todayDayId,
-          dayModes: p.dayModes || {}, // { seg: 'hibrido' | 'musculacao' | 'calistenia' | 'crossfit' | 'fullbody' }
-          dayHidden: p.dayHidden || {}, // { seg: ['exId', ...] }
+          dayModes: p.dayModes || {},
+          dayHidden: p.dayHidden || {},
           customDayExtras: p.customDayExtras || {},
-          disabledExercises: p.disabledExercises || {}, // { exId: true } -> machine removed from gym
-          customExercises: p.customExercises || {}, // user-created machines/exercises
+          disabledExercises: p.disabledExercises || {},
+          customExercises: p.customExercises || {},
           setsData: p.setsData || {},
           yogaDone: p.yogaDone || {},
           clipsDone: p.clipsDone || {},
           cardioLogs: Array.isArray(p.cardioLogs) ? p.cardioLogs : [],
           combatLogs: Array.isArray(p.combatLogs) ? p.combatLogs : [],
           weightLogs: Array.isArray(p.weightLogs) ? p.weightLogs : [],
+          dailyHistory: p.dailyHistory || {},
+          exerciseHistory: p.exerciseHistory || {},
+          timerPrefs: {
+            sound: p.timerPrefs?.sound ?? true,
+            vibrate: p.timerPrefs?.vibrate ?? true,
+            autoRest: p.timerPrefs?.autoRest ?? true,
+            loadStep: Number(p.timerPrefs?.loadStep) || 2.5
+          },
           weeklyCardioGoalMin: p.weeklyCardioGoalMin || 210,
           weeklyKmGoal: p.weeklyKmGoal || 25,
           dietGoal: p.dietGoal || 'recomp',
@@ -55,6 +90,9 @@
       cardioLogs: [],
       combatLogs: [],
       weightLogs: [],
+      dailyHistory: {},
+      exerciseHistory: {},
+      timerPrefs: { sound: true, vibrate: true, autoRest: true, loadStep: 2.5 },
       weeklyCardioGoalMin: 210,
       weeklyKmGoal: 25,
       dietGoal: 'recomp',
@@ -77,7 +115,6 @@
     }
   }
 
-  // Exercise lookup combining built-in + custom machines/exercises
   function getAllExercises() {
     return { ...DATA.EXERCISES, ...state.customExercises };
   }
@@ -92,14 +129,20 @@
   // UI transient state
   let activeTab = 'treino'; // treino | cardio | lutas | dieta | hub
   let treinoSubTab = 'lista'; // lista | yoga | editar
-  let hubSubTab = 'progresso'; // progresso | biblioteca | maquinas
-  let dietSubTab = 'rotina'; // rotina | checklist
-  let combatArt = 'boxe'; // boxe | muaythai | jiujitsu
-  let expandedExKey = null; // only 1 expanded card at a time -> ultra clean!
+  let hubSubTab = 'calendario'; // calendario | progresso | biblioteca | maquinas
+  let dietSubTab = 'rotina';
+  let combatArt = 'boxe';
+  let expandedExKey = null;
+
+  const nowDate = new Date();
+  let calYear = nowDate.getFullYear();
+  let calMonth = nowDate.getMonth(); // 0..11
+  let selectedCalDate = todayKey;
+  let selectedChartExId = 'supino_barra';
 
   let groceryFilter = 'todos';
   let grocerySearch = '';
-  let libSubTab = 'gifs'; // gifs | clips | yoga
+  let libSubTab = 'gifs';
   let libFilter = 'todos';
   let libSearch = '';
   let clipFilter = 'todos';
@@ -110,18 +153,20 @@
   let activeVideoMode = 'local';
   let deferredInstallPrompt = null;
 
-  // Session stopwatch
+  // Timestamp-accurate Session Stopwatch
   let sessionRunning = false;
-  let sessionSeconds = 0;
+  let sessionAccumMs = 0;
+  let sessionStartMs = 0;
   let sessionInterval = null;
 
-  // Rest dock timer
+  // Timestamp-accurate Rest Dock Timer
   let restTotal = 60;
   let restRemaining = 0;
+  let restEndMs = 0;
   let restRunning = false;
   let restInterval = null;
 
-  // Cardio multi-mode timer
+  // Timestamp-accurate Cardio Multi-Mode Timer
   let cTimer = {
     mode: 'hiit',
     workSec: 40,
@@ -135,24 +180,31 @@
     amrapCount: 0,
     secondsLeft: 40,
     elapsed: 0,
+    endMs: 0,
+    startMs: 0,
+    accumMs: 0,
+    lastBeepSec: -1,
     interval: null
   };
 
-  // Combat round timer (Boxe / Muay Thai / Jiu-Jitsu)
+  // Timestamp-accurate Configurable Fight Round Timer
   let fightTimer = {
     roundSec: 180,
     restSec: 60,
     rounds: 6,
     currentRound: 1,
-    phase: 'ready', // ready | work | rest | done
+    phase: 'ready',
     secondsLeft: 180,
+    endMs: 0,
+    warned10: false,
     running: false,
     interval: null
   };
 
-  // Web Audio Beep
+  // Audio & Vibration respecting user preferences
   let audioCtx = null;
   function beep(freq = 880, duration = 0.14, volume = 0.18) {
+    if (!state.timerPrefs.sound) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -171,6 +223,7 @@
   }
 
   function vibrate(pattern = 60) {
+    if (!state.timerPrefs.vibrate) return;
     try {
       if (navigator.vibrate) navigator.vibrate(pattern);
     } catch (_) {}
@@ -200,7 +253,152 @@
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
   }
 
-  // ===== Day Exercises Resolution (respects Mode + Disabled Machines + Added/Hidden!) =====
+  // ===== AUTO CALENDAR & DEVELOPMENT HISTORY ENGINE =====
+  function ensureDayRecord(dateKey = todayKey) {
+    if (!state.dailyHistory[dateKey]) {
+      state.dailyHistory[dateKey] = {
+        strength: false,
+        cardio: false,
+        lutas: false,
+        yoga: false,
+        dieta: false,
+        setsDone: 0,
+        volumeKg: 0,
+        bwReps: 0,
+        cardioMin: 0,
+        cardioKm: 0,
+        exercises: [],
+        note: ''
+      };
+    }
+    return state.dailyHistory[dateKey];
+  }
+
+  function recordExerciseProgress(exId, sets) {
+    const ex = getExercise(exId);
+    if (!ex) return;
+    const doneSets = sets.filter((s) => s.done);
+    if (doneSets.length === 0) return;
+
+    let maxKg = 0;
+    let maxReps = 0;
+    let totalVolume = 0;
+    let totalReps = 0;
+    let bestLevel = 'Peso corporal';
+
+    doneSets.forEach((s) => {
+      if (ex.kind === 'bodyweight') {
+        const reps = parseInt(String(s.col1), 10) || 0;
+        const lvl = s.col2 || 'Peso corporal';
+        if (reps > maxReps) { maxReps = reps; bestLevel = lvl; }
+        totalReps += reps;
+        const extraMatch = String(lvl).match(/\+(\d+)/);
+        if (extraMatch) maxKg = Math.max(maxKg, Number(extraMatch[1]));
+      } else if (ex.kind === 'strength') {
+        const kg = parseFloat(String(s.col1).replace(',', '.')) || 0;
+        const reps = parseInt(String(s.col2), 10) || 0;
+        if (kg > maxKg) maxKg = kg;
+        if (reps > maxReps) maxReps = reps;
+        totalVolume += kg * reps;
+        totalReps += reps;
+      }
+    });
+
+    if (!state.exerciseHistory[exId]) state.exerciseHistory[exId] = [];
+    const arr = state.exerciseHistory[exId];
+    const today = getDateKey();
+    const existing = arr.find((item) => item.date === today);
+    const entry = { date: today, maxKg, maxReps, totalVolume, totalReps, level: bestLevel };
+    if (existing) Object.assign(existing, entry);
+    else arr.push(entry);
+    if (arr.length > 40) arr.shift();
+  }
+
+  function autoMarkTodayWorkout(dayId, exId) {
+    const rec = ensureDayRecord(getDateKey());
+    const ex = getExercise(exId);
+    const dayObj = DATA.WEEKLY_PLAN.find((d) => d.id === dayId);
+    if (!ex || !dayObj) return;
+
+    // Recompute today's totals from selected day's done sets
+    const exIds = getDayExercisesList(dayObj);
+    let setsDone = 0;
+    let volumeKg = 0;
+    let bwReps = 0;
+    let hasStrength = false;
+    let hasCardio = false;
+    const names = [];
+
+    exIds.forEach((id) => {
+      const eObj = getExercise(id);
+      if (!eObj) return;
+      const sets = ensureSets(dayId, id);
+      const done = sets.filter((s) => s.done);
+      if (done.length === 0) return;
+      setsDone += done.length;
+      if (!names.includes(eObj.name)) names.push(eObj.name);
+      if (eObj.modality === 'corrida' || eObj.modality === 'cardio') hasCardio = true;
+      else hasStrength = true;
+
+      done.forEach((s) => {
+        if (eObj.kind === 'bodyweight') {
+          bwReps += parseInt(String(s.col1), 10) || 0;
+        } else if (eObj.kind === 'strength') {
+          const kg = parseFloat(String(s.col1).replace(',', '.')) || 0;
+          const reps = parseInt(String(s.col2), 10) || 0;
+          volumeKg += kg * reps;
+        }
+      });
+    });
+
+    if (hasStrength) rec.strength = true;
+    if (hasCardio) rec.cardio = true;
+    rec.setsDone = Math.max(rec.setsDone || 0, setsDone);
+    rec.volumeKg = Math.max(rec.volumeKg || 0, Math.round(volumeKg));
+    rec.bwReps = Math.max(rec.bwReps || 0, bwReps);
+    rec.exercises = names;
+
+    recordExerciseProgress(exId, ensureSets(dayId, exId));
+  }
+
+  function getExercisePR(exId) {
+    const ex = getExercise(exId);
+    const hist = state.exerciseHistory[exId] || [];
+    let bestKg = 0;
+    let bestReps = 0;
+    let lastKg = 0;
+    let lastReps = 0;
+    hist.forEach((h) => {
+      if (h.maxKg > bestKg) bestKg = h.maxKg;
+      if (h.maxReps > bestReps) bestReps = h.maxReps;
+    });
+    if (hist.length > 0) {
+      lastKg = hist[hist.length - 1].maxKg;
+      lastReps = hist[hist.length - 1].maxReps;
+    }
+    return { bestKg, bestReps, lastKg, lastReps, kind: ex ? ex.kind : 'strength' };
+  }
+
+  function computeStreak() {
+    let streak = 0;
+    const d = new Date();
+    for (let i = 0; i < 365; i++) {
+      const k = getDateKey(d);
+      const r = state.dailyHistory[k];
+      const active = r && (r.strength || r.cardio || r.lutas || r.yoga);
+      if (active) {
+        streak += 1;
+      } else if (i === 0) {
+        // Today not trained yet doesn't break yesterday's streak
+      } else {
+        break;
+      }
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }
+
+  // ===== Day Exercises Resolution =====
   function getDayMode(dayId) {
     return state.dayModes[dayId] || 'hibrido';
   }
@@ -241,12 +439,26 @@
     const ex = getExercise(exId);
     if (!state.setsData[key] || !Array.isArray(state.setsData[key]) || state.setsData[key].length === 0) {
       const count = ex ? ex.defaultSets : 3;
-      const defaultCol2 = ex ? ex.defaultReps : '10';
-      state.setsData[key] = Array.from({ length: count }, () => ({
-        col1: '',
-        col2: defaultCol2,
-        done: false
-      }));
+      if (ex && ex.kind === 'bodyweight') {
+        const defaultNum = String(parseInt(ex.defaultReps, 10) || 10);
+        state.setsData[key] = Array.from({ length: count }, () => ({
+          col1: defaultNum,
+          col2: 'Peso corporal',
+          done: false
+        }));
+      } else if (ex && ex.kind === 'cardio') {
+        state.setsData[key] = Array.from({ length: count }, () => ({
+          col1: ex.defaultReps || '30 min',
+          col2: '',
+          done: false
+        }));
+      } else {
+        state.setsData[key] = Array.from({ length: count }, () => ({
+          col1: '',
+          col2: ex ? ex.defaultReps : '10',
+          done: false
+        }));
+      }
       saveState();
     }
     return state.setsData[key];
@@ -264,21 +476,26 @@
     return { total, done, pct };
   }
 
-  // ===== Rest Dock Timer =====
+  // ===== Timestamp-Accurate Rest Dock Timer =====
   function startRestTimer(seconds) {
     const sec = Math.max(10, Number(seconds) || 60);
     restTotal = sec;
     restRemaining = sec;
+    restEndMs = Date.now() + sec * 1000;
     restRunning = true;
     document.getElementById('restDock').classList.remove('hidden');
     updateRestDockUI();
     clearInterval(restInterval);
+    let lastBeep = -1;
     restInterval = setInterval(() => {
       if (!restRunning) return;
-      restRemaining -= 1;
-      if (restRemaining <= 3 && restRemaining > 0) beep(660, 0.08, 0.12);
+      const left = Math.ceil((restEndMs - Date.now()) / 1000);
+      restRemaining = Math.max(0, left);
+      if (restRemaining <= 3 && restRemaining > 0 && restRemaining !== lastBeep) {
+        lastBeep = restRemaining;
+        beep(660, 0.08, 0.12);
+      }
       if (restRemaining <= 0) {
-        restRemaining = 0;
         restRunning = false;
         clearInterval(restInterval);
         beep(1040, 0.3, 0.25);
@@ -287,7 +504,7 @@
         showToast('Descanso concluído! Próxima série!');
       }
       updateRestDockUI();
-    }, 1000);
+    }, 250);
   }
 
   function updateRestDockUI() {
@@ -295,28 +512,44 @@
     const pct = restTotal > 0 ? Math.max(0, Math.min(100, (restRemaining / restTotal) * 100)) : 0;
     document.getElementById('restDockBar').style.width = `${pct}%`;
     document.getElementById('btnRestToggle').textContent = restRunning ? 'Pausar' : (restRemaining === 0 ? 'Reiniciar' : 'Retomar');
+    document.querySelectorAll('[data-rest-preset]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.restPreset) === restTotal);
+    });
   }
 
-  // ===== Session Clock =====
+  // ===== Timestamp-Accurate Session Clock =====
   function toggleSessionClock() {
     const dot = document.getElementById('sessionDot');
     if (sessionRunning) {
+      sessionAccumMs += Date.now() - sessionStartMs;
       sessionRunning = false;
       clearInterval(sessionInterval);
       dot.classList.remove('running');
-      showToast('Cronômetro pausado');
+      showToast('Cronômetro pausado (duplo clique p/ zerar)');
     } else {
+      sessionStartMs = Date.now();
       sessionRunning = true;
       dot.classList.add('running');
+      clearInterval(sessionInterval);
       sessionInterval = setInterval(() => {
-        sessionSeconds += 1;
-        document.getElementById('sessionClock').textContent = formatMMSS(sessionSeconds);
-      }, 1000);
+        const ms = sessionAccumMs + (Date.now() - sessionStartMs);
+        document.getElementById('sessionClock').textContent = formatMMSS(ms / 1000);
+      }, 250);
       showToast('Treino iniciado!');
     }
   }
 
-  // ===== Modals =====
+  function resetSessionClock() {
+    sessionRunning = false;
+    sessionAccumMs = 0;
+    sessionStartMs = 0;
+    clearInterval(sessionInterval);
+    document.getElementById('sessionDot').classList.remove('running');
+    document.getElementById('sessionClock').textContent = '00:00';
+    showToast('Cronômetro zerado.');
+  }
+
+  // ===== Modals (GIF, Video, Add Machine) =====
   function openGifModal(exId) {
     const ex = getExercise(exId);
     if (!ex) return;
@@ -335,14 +568,9 @@
       stage.style.backgroundImage = thumb ? `url("${thumb}")` : 'none';
       loadingPill.classList.remove('hidden');
       img.style.opacity = '0.01';
-      img.onload = () => {
-        img.style.opacity = '1';
-        loadingPill.classList.add('hidden');
-      };
+      img.onload = () => { img.style.opacity = '1'; loadingPill.classList.add('hidden'); };
       img.onerror = () => {
-        if (thumb && img.src.indexOf('/thumbs/') === -1) {
-          img.src = thumb;
-        }
+        if (thumb && img.src.indexOf('/thumbs/') === -1) img.src = thumb;
         img.style.opacity = '1';
         loadingPill.classList.add('hidden');
       };
@@ -369,33 +597,18 @@
       <a class="btn btn-sm" href="${ytUrl}" target="_blank" rel="noopener">YouTube ↗</a>
     `;
 
-    document.getElementById('modalAddDayBtn').onclick = () => {
-      addExerciseToDay(dayObj.id, exId);
-      closeGifModal();
-    };
-    document.getElementById('modalStartRestBtn').onclick = () => {
-      closeGifModal();
-      startRestTimer(restSec);
-    };
-
+    document.getElementById('modalAddDayBtn').onclick = () => { addExerciseToDay(dayObj.id, exId); closeGifModal(); };
+    document.getElementById('modalStartRestBtn').onclick = () => { closeGifModal(); startRestTimer(restSec); };
     document.getElementById('gifModal').classList.remove('hidden');
   }
 
-  function closeGifModal() {
-    document.getElementById('gifModal').classList.add('hidden');
-  }
+  function closeGifModal() { document.getElementById('gifModal').classList.add('hidden'); }
 
   function addExerciseToDay(dayId, exId) {
-    // Unhide if hidden, enable if disabled, add to extras
     if (state.disabledExercises[exId]) delete state.disabledExercises[exId];
-    if (state.dayHidden[dayId]) {
-      state.dayHidden[dayId] = state.dayHidden[dayId].filter((x) => x !== exId);
-    }
+    if (state.dayHidden[dayId]) state.dayHidden[dayId] = state.dayHidden[dayId].filter((x) => x !== exId);
     const list = state.customDayExtras[dayId] || [];
-    if (!list.includes(exId)) {
-      list.push(exId);
-      state.customDayExtras[dayId] = list;
-    }
+    if (!list.includes(exId)) { list.push(exId); state.customDayExtras[dayId] = list; }
     saveState();
     const dayObj = DATA.WEEKLY_PLAN.find((d) => d.id === dayId);
     showToast(`Adicionado em ${dayObj ? dayObj.short : dayId}!`);
@@ -405,10 +618,7 @@
   function removeExerciseFromDay(dayId, exId) {
     state.customDayExtras[dayId] = (state.customDayExtras[dayId] || []).filter((x) => x !== exId);
     const hidden = state.dayHidden[dayId] || [];
-    if (!hidden.includes(exId)) {
-      hidden.push(exId);
-      state.dayHidden[dayId] = hidden;
-    }
+    if (!hidden.includes(exId)) { hidden.push(exId); state.dayHidden[dayId] = hidden; }
     if (expandedExKey === getSetKey(dayId, exId)) expandedExKey = null;
     saveState();
     showToast('Exercício removido deste dia.');
@@ -421,13 +631,21 @@
     body.innerHTML = `
       <div class="field">
         <label>Nome da Máquina ou Exercício</label>
-        <input type="text" id="newExName" placeholder="Ex: Supino Convergente / Crossover" />
+        <input type="text" id="newExName" placeholder="Ex: Supino Convergente / Barra Australiana" />
       </div>
       <div class="form-grid">
         <div class="field">
+          <label>Tipo de Medição</label>
+          <select id="newExKind">
+            <option value="strength">🏋️ Carga (kg) + Reps</option>
+            <option value="bodyweight">🤸 Peso Corporal (Sem Máquina)</option>
+            <option value="cardio">🏃 Cardio / Tempo / Km</option>
+          </select>
+        </div>
+        <div class="field">
           <label>Modalidade</label>
           <select id="newExMod">
-            <option value="academia">Academia / Máquina</option>
+            <option value="academia">Academia</option>
             <option value="calistenia">Calistenia</option>
             <option value="crossfit">CrossFit</option>
             <option value="cardio">Cardio</option>
@@ -435,68 +653,43 @@
             <option value="mobilidade">Mobilidade</option>
           </select>
         </div>
-        <div class="field">
-          <label>Grupo Muscular</label>
-          <input type="text" id="newExMuscle" placeholder="Ex: Peitoral / Costas" />
-        </div>
-      </div>
-      <div class="form-grid three">
-        <div class="field">
-          <label>Séries</label>
-          <input type="number" id="newExSets" min="1" max="10" value="3" />
-        </div>
-        <div class="field">
-          <label>Reps / Tempo</label>
-          <input type="text" id="newExReps" value="10-12" />
-        </div>
-        <div class="field">
-          <label>Descanso (s)</label>
-          <input type="number" id="newExRest" min="0" max="300" value="60" />
-        </div>
       </div>
       <div class="field">
-        <label>Dica / Observação (opcional)</label>
-        <input type="text" id="newExCues" placeholder="Ex: Banco regulagem 3, foco na excêntrica" />
+        <label>Grupo Muscular</label>
+        <input type="text" id="newExMuscle" placeholder="Ex: Peitoral / Costas / Core" />
+      </div>
+      <div class="form-grid three">
+        <div class="field"><label>Séries</label><input type="number" id="newExSets" min="1" max="10" value="3" /></div>
+        <div class="field"><label>Reps / Tempo</label><input type="text" id="newExReps" value="10" /></div>
+        <div class="field"><label>Descanso (s)</label><input type="number" id="newExRest" min="0" max="300" value="60" /></div>
+      </div>
+      <div class="field">
+        <label>Observação (opcional)</label>
+        <input type="text" id="newExCues" placeholder="Ex: Banco regulagem 3, execução controlada" />
       </div>
       <div class="form-grid">
         <button class="btn btn-primary" id="btnSaveCustomEx">Salvar &amp; Add em ${dayObj.short}</button>
-        <button class="btn" id="btnSaveCustomExOnly">Só salvar na academia</button>
+        <button class="btn" id="btnSaveCustomExOnly">Só salvar</button>
       </div>
     `;
 
     const doSave = (addToCurrentDay) => {
       const name = document.getElementById('newExName').value.trim();
-      if (!name) {
-        showToast('Digite o nome da máquina ou exercício.');
-        return;
-      }
+      if (!name) { showToast('Digite o nome.'); return; }
+      const kind = document.getElementById('newExKind').value;
       const mod = document.getElementById('newExMod').value;
       const muscle = document.getElementById('newExMuscle').value.trim() || 'Personalizado';
       const defaultSets = Math.max(1, parseInt(document.getElementById('newExSets').value, 10) || 3);
       const defaultReps = document.getElementById('newExReps').value.trim() || '10';
       const defaultRest = Math.max(0, parseInt(document.getElementById('newExRest').value, 10) || 60);
-      const cues = document.getElementById('newExCues').value.trim() || 'Exercício cadastrado na sua academia.';
+      const cues = document.getElementById('newExCues').value.trim() || 'Exercício cadastrado por você.';
       const id = `custom_${Date.now()}`;
       state.customExercises[id] = {
-        id,
-        name,
-        modality: mod,
-        muscle,
-        gif: '',
-        defaultSets,
-        defaultReps,
-        defaultRest,
-        kind: (mod === 'cardio' || mod === 'corrida') ? 'cardio' : 'strength',
-        cues,
-        isCustomMachine: true
+        id, name, modality: mod, muscle, gif: '', defaultSets, defaultReps, defaultRest, kind, cues, isCustomMachine: true
       };
       saveState();
-      if (addToCurrentDay) {
-        addExerciseToDay(dayObj.id, id);
-      } else {
-        showToast(`"${name}" adicionado à sua academia!`);
-        render();
-      }
+      if (addToCurrentDay) addExerciseToDay(dayObj.id, id);
+      else { showToast(`"${name}" salvo!`); render(); }
       closeMachineModal();
     };
 
@@ -505,11 +698,9 @@
     document.getElementById('machineModal').classList.remove('hidden');
   }
 
-  function closeMachineModal() {
-    document.getElementById('machineModal').classList.add('hidden');
-  }
+  function closeMachineModal() { document.getElementById('machineModal').classList.add('hidden'); }
 
-  // ===== Video Modal (Embedded MP4 + Yoga Local / Drive Cloud) =====
+  // ===== Video Modal =====
   function setVideoModalView(mode, localSrc, driveId, shouldLoop = false) {
     const player = document.getElementById('yogaVideoPlayer');
     const iframe = document.getElementById('driveVideoIframe');
@@ -526,17 +717,10 @@
     if (driveId) {
       openDriveBtn.href = `https://drive.google.com/file/d/${driveId}/view`;
       openDriveBtn.classList.remove('hidden');
-    } else {
-      openDriveBtn.classList.add('hidden');
-    }
+    } else openDriveBtn.classList.add('hidden');
 
-    // Only show Local<->Drive switch if either it's an embedded clip OR we're on localhost
     const canSwitchLocal = shouldLoop || isLocalHost;
-    if (driveId && canSwitchLocal) {
-      switchBtn.classList.remove('hidden');
-    } else {
-      switchBtn.classList.add('hidden');
-    }
+    switchBtn.classList.toggle('hidden', !(driveId && canSwitchLocal));
 
     if (mode === 'drive' && driveId) {
       player.pause();
@@ -571,9 +755,7 @@
       lbl.textContent = shouldLoop ? '🎥 Vídeo MP4 embutido (toque p/ som/tela cheia)' : '⚡ Streaming direto MP4';
       switchBtn.textContent = '☁️ Player Drive';
       pickBtn.classList.toggle('hidden', !!shouldLoop || !isLocalHost);
-      player.play().catch(() => {
-        loadingPill.classList.add('hidden');
-      });
+      player.play().catch(() => loadingPill.classList.add('hidden'));
     }
   }
 
@@ -618,10 +800,7 @@
     const iframe = document.getElementById('driveVideoIframe');
     const loadingPill = document.getElementById('videoLoadingPill');
     player.pause();
-    player.onerror = null;
-    player.oncanplay = null;
-    player.onplaying = null;
-    player.onloadeddata = null;
+    player.onerror = null; player.oncanplay = null; player.onplaying = null; player.onloadeddata = null;
     if (player.src && player.src.startsWith('blob:')) URL.revokeObjectURL(player.src);
     player.removeAttribute('src');
     player.load();
@@ -632,7 +811,7 @@
     document.getElementById('videoModal').classList.add('hidden');
   }
 
-  // ===== RENDER: COMPACT EXPANDABLE EXERCISE CARD =====
+  // ===== COMPACT EXPANDABLE EXERCISE CARD (SMART LOAD vs BODYWEIGHT vs CARDIO) =====
   function renderCompactExerciseCard(dayId, exId) {
     const ex = getExercise(exId);
     if (!ex) return '';
@@ -642,43 +821,114 @@
     const key = getSetKey(dayId, exId);
     const isExpanded = expandedExKey === key;
     const isCardio = ex.modality === 'corrida' || ex.modality === 'cardio';
+    const isBW = ex.kind === 'bodyweight';
+    const pr = getExercisePR(exId);
+    const step = state.timerPrefs.loadStep || 2.5;
 
-    const lastWeight = sets.map((s) => s.col1).filter(Boolean).pop();
-    const metaSummary = `${sets.length}× ${ex.defaultReps}${lastWeight ? ` • ${lastWeight}${ex.kind === 'strength' ? 'kg' : ''}` : ''}`;
+    let metaSummary = '';
+    if (isBW) {
+      const totalReps = sets.reduce((acc, s) => acc + (parseInt(String(s.col1), 10) || 0), 0);
+      const lvl = sets[0]?.col2 && sets[0].col2 !== 'Peso corporal' ? ` • ${sets[0].col2}` : ' • Peso corporal';
+      metaSummary = `${sets.length}× ${sets[0]?.col1 || ex.defaultReps} reps (${totalReps} tot.)${lvl}`;
+    } else if (ex.kind === 'strength') {
+      const lastW = sets.map((s) => s.col1).filter(Boolean).pop();
+      metaSummary = `${sets.length}× ${ex.defaultReps}${lastW ? ` • ${lastW}kg` : ''}`;
+    } else {
+      metaSummary = `${sets.length}× ${sets[0]?.col1 || ex.defaultReps}`;
+    }
 
-    const col1Label = ex.kind === 'strength' ? 'Carga (kg)' : 'Tempo / Km';
-    const col2Label = ex.kind === 'strength' ? 'Reps' : 'Ritmo / Obs';
-    const col1Placeholder = ex.kind === 'strength' ? 'kg' : 'ex: 30m';
+    let detailHtml = '';
+    if (isExpanded) {
+      let prBarHtml = '';
+      let headCol1 = 'Carga (kg)';
+      let headCol2 = 'Reps';
 
-    const detailHtml = isExpanded ? `
-      <div class="ex-detail">
-        <div class="sets-head">
-          <span>Série</span>
-          <span>${col1Label}</span>
-          <span>${col2Label}</span>
-          <span style="text-align:right">OK</span>
-        </div>
-        ${sets.map((s, idx) => `
+      if (isBW) {
+        headCol1 = 'Reps / Seg';
+        headCol2 = 'Nível / Extra';
+        const totDone = sets.filter((s) => s.done).reduce((a, s) => a + (parseInt(String(s.col1), 10) || 0), 0);
+        prBarHtml = `
+          <div class="ex-pr-bar">
+            <span>🤸 Peso Corporal • Feitas: <strong>${totDone} reps</strong>${pr.bestReps > 0 ? ` • 🏆 PR: ${pr.bestReps}` : ''}</span>
+            <button class="text-btn accent" data-action="copy-set1" data-day="${dayId}" data-ex="${exId}">Copiar S1</button>
+          </div>`;
+      } else if (ex.kind === 'strength') {
+        prBarHtml = `
+          <div class="ex-pr-bar">
+            <span>${pr.bestKg > 0 ? `🏆 PR: <strong>${pr.bestKg} kg</strong> • Última: ${pr.lastKg} kg` : `🏋️ Incremento rápido: ±${step} kg`}</span>
+            <button class="text-btn accent" data-action="copy-set1" data-day="${dayId}" data-ex="${exId}">Copiar carga</button>
+          </div>`;
+      } else {
+        headCol1 = 'Tempo (min)';
+        headCol2 = 'Km / Ritmo';
+        prBarHtml = `
+          <div class="ex-pr-bar">
+            <span>🔥 Registra direto no Calendário e Cardio</span>
+            <button class="text-btn accent" data-action="quick-save-cardio" data-day="${dayId}" data-ex="${exId}">💾 Salvar log</button>
+          </div>`;
+      }
+
+      const rowsHtml = sets.map((s, idx) => {
+        let col1Html = '';
+        let col2Html = '';
+        if (isBW) {
+          col1Html = `
+            <div class="stepper-cell">
+              <button class="step-btn" data-action="step-val" data-day="${dayId}" data-ex="${exId}" data-idx="${idx}" data-delta="-1">−</button>
+              <input class="set-input" type="text" inputmode="numeric" value="${escapeHtml(s.col1)}" data-field="col1" />
+              <button class="step-btn" data-action="step-val" data-day="${dayId}" data-ex="${exId}" data-idx="${idx}" data-delta="1">+</button>
+            </div>`;
+          const curLvl = s.col2 || 'Peso corporal';
+          col2Html = `
+            <select class="bw-select" data-field="col2">
+              ${BW_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}" ${curLvl === lv ? 'selected' : ''}>${escapeHtml(lv)}</option>`).join('')}
+            </select>`;
+        } else if (ex.kind === 'strength') {
+          col1Html = `
+            <div class="stepper-cell">
+              <button class="step-btn" data-action="step-val" data-day="${dayId}" data-ex="${exId}" data-idx="${idx}" data-delta="${-step}">−</button>
+              <input class="set-input" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(s.col1)}" data-field="col1" />
+              <button class="step-btn" data-action="step-val" data-day="${dayId}" data-ex="${exId}" data-idx="${idx}" data-delta="${step}">+</button>
+            </div>`;
+          col2Html = `<input class="set-input" type="text" inputmode="numeric" placeholder="${escapeHtml(ex.defaultReps)}" value="${escapeHtml(s.col2)}" data-field="col2" />`;
+        } else {
+          col1Html = `<input class="set-input" type="text" placeholder="30 min" value="${escapeHtml(s.col1)}" data-field="col1" />`;
+          col2Html = `<input class="set-input" type="text" placeholder="ex: 5km Z2" value="${escapeHtml(s.col2)}" data-field="col2" />`;
+        }
+
+        return `
           <div class="set-row ${s.done ? 'done' : ''}" data-day="${dayId}" data-ex="${exId}" data-idx="${idx}">
             <span class="set-num">S${idx + 1}</span>
-            <input class="set-input" type="text" inputmode="decimal" placeholder="${col1Placeholder}" value="${escapeHtml(s.col1)}" data-field="col1" />
-            <input class="set-input" type="text" placeholder="${escapeHtml(ex.defaultReps)}" value="${escapeHtml(s.col2)}" data-field="col2" />
+            ${col1Html}
+            ${col2Html}
             <button class="set-check" data-action="toggle-set">${s.done ? '✓' : '○'}</button>
+          </div>`;
+      }).join('');
+
+      detailHtml = `
+        <div class="ex-detail">
+          ${prBarHtml}
+          <div class="sets-head">
+            <span>Série</span>
+            <span>${headCol1}</span>
+            <span>${headCol2}</span>
+            <span style="text-align:right">OK</span>
           </div>
-        `).join('')}
-        <div class="sets-footer">
-          <div>
-            <button class="text-btn accent" data-action="add-set" data-day="${dayId}" data-ex="${exId}">+ Série</button>
-            ${sets.length > 1 ? `<button class="text-btn" data-action="remove-set" data-day="${dayId}" data-ex="${exId}">− Série</button>` : ''}
-            ${ex.defaultRest > 0 ? `<button class="text-btn" data-action="quick-rest" data-sec="${ex.defaultRest}">⏱ ${ex.defaultRest}s</button>` : ''}
-          </div>
-          <div>
-            <button class="text-btn accent" data-action="open-gif" data-ex="${exId}">Ver GIF</button>
-            <button class="text-btn danger" data-action="remove-day-ex" data-day="${dayId}" data-ex="${exId}">Remover</button>
+          ${rowsHtml}
+          <div class="sets-footer">
+            <div>
+              <button class="text-btn accent" data-action="add-set" data-day="${dayId}" data-ex="${exId}">+ Série</button>
+              ${sets.length > 1 ? `<button class="text-btn" data-action="remove-set" data-day="${dayId}" data-ex="${exId}">− Série</button>` : ''}
+              ${ex.defaultRest > 0 ? `<button class="text-btn" data-action="quick-rest" data-sec="${ex.defaultRest}">⏱ ${ex.defaultRest}s</button>` : ''}
+            </div>
+            <div>
+              <button class="text-btn accent" data-action="open-gif" data-ex="${exId}">Ver GIF</button>
+              <button class="text-btn danger" data-action="remove-day-ex" data-day="${dayId}" data-ex="${exId}">Remover</button>
+            </div>
           </div>
         </div>
-      </div>
-    ` : '';
+      `;
+    }
 
     return `
       <article class="ex-card ${allDone ? 'all-done' : ''} ${isCardio ? 'cardio-card' : ''} ${isExpanded ? 'expanded' : ''}">
@@ -705,16 +955,16 @@
     `;
   }
 
-  // ===== TAB 1: TREINO (CLEAN, DECLUTTERED, MODULAR) =====
+  // ===== TAB 1: TREINO =====
   function renderTreinoView() {
     const dayObj = DATA.WEEKLY_PLAN.find((d) => d.id === state.selectedDay) || DATA.WEEKLY_PLAN[0];
     const currentMode = getDayMode(dayObj.id);
     const modeObj = DATA.WORKOUT_MODES.find((m) => m.id === currentMode) || DATA.WORKOUT_MODES[0];
     const exIds = getDayExercisesList(dayObj);
     const comp = getDayCompletion(dayObj);
+    const streak = computeStreak();
 
     const shortLabelMap = { seg: 'Peito', ter: 'Pernas', qua: 'Costas', qui: 'Ombros', sex: 'CrossFit', sab: 'Misto', dom: 'Corrida' };
-
     const dayStripHtml = DATA.WEEKLY_PLAN.map((d) => {
       const c = getDayCompletion(d);
       const isComplete = c.total > 0 && c.done === c.total;
@@ -724,42 +974,32 @@
         <button class="day-pill ${d.id === dayObj.id ? 'active' : ''} ${isComplete ? 'completed' : ''}" data-action="select-day" data-day="${d.id}">
           <span class="day-abbr">${d.short}</span>
           <span class="day-tag">${tag}</span>
-        </button>
-      `;
+        </button>`;
     }).join('');
 
-    // Mode switcher bar (right under hero title!)
     const modeChipsHtml = DATA.WORKOUT_MODES.map((m) => `
       <button class="chip ${currentMode === m.id ? 'active' : ''}" data-action="set-day-mode" data-day="${dayObj.id}" data-mode="${m.id}">${m.label}</button>
     `).join('');
 
     let bodyHtml = '';
-
     if (treinoSubTab === 'lista') {
-      const strengthIds = exIds.filter((id) => {
-        const ex = getExercise(id);
-        return ex && ex.modality !== 'corrida' && ex.modality !== 'cardio';
-      });
-      const cardioIds = exIds.filter((id) => {
-        const ex = getExercise(id);
-        return ex && (ex.modality === 'corrida' || ex.modality === 'cardio');
-      });
+      const strengthIds = exIds.filter((id) => { const ex = getExercise(id); return ex && ex.modality !== 'corrida' && ex.modality !== 'cardio'; });
+      const cardioIds = exIds.filter((id) => { const ex = getExercise(id); return ex && (ex.modality === 'corrida' || ex.modality === 'cardio'); });
 
       bodyHtml = `
         <div class="info-strip">
-          <span><strong>🔥 Cardio do dia:</strong> ${escapeHtml(dayObj.cardioHighlight)}</span>
+          <span><strong>🔥 Cardio:</strong> ${escapeHtml(dayObj.cardioHighlight)}</span>
           <button class="btn btn-cardio btn-sm" data-action="go-tab" data-tab="cardio">Timer</button>
         </div>
 
         ${strengthIds.length > 0 ? `
           <section class="block-section">
             <div class="block-header">
-              <h2 class="block-title"><span class="accent-bar"></span>Exercícios (${strengthIds.length}) — toque para cargas</h2>
+              <h2 class="block-title"><span class="accent-bar"></span>Exercícios (${strengthIds.length}) — toque p/ cargas/reps</h2>
               <button class="text-btn accent" data-action="open-add-machine">+ Máquina</button>
             </div>
             ${strengthIds.map((id) => renderCompactExerciseCard(dayObj.id, id)).join('')}
-          </section>
-        ` : ''}
+          </section>` : ''}
 
         ${cardioIds.length > 0 ? `
           <section class="block-section">
@@ -767,14 +1007,11 @@
               <h2 class="block-title cardio"><span class="accent-bar"></span>Cardio Essencial (${cardioIds.length})</h2>
             </div>
             ${cardioIds.map((id) => renderCompactExerciseCard(dayObj.id, id)).join('')}
-          </section>
-        ` : ''}
+          </section>` : ''}
 
-        ${exIds.length === 0 ? `<p class="empty-state">Nenhum exercício ativo neste dia. Vá em <strong>Ajustar</strong> para adicionar ou restaurar o padrão.</p>` : ''}
+        ${exIds.length === 0 ? `<p class="empty-state">Nenhum exercício ativo neste dia. Vá em <strong>Ajustar</strong> para adicionar ou restaurar.</p>` : ''}
 
-        <div class="info-strip recovery">
-          <span>🛡️ ${escapeHtml(dayObj.recoveryInfo)}</span>
-        </div>
+        <div class="info-strip recovery"><span>🛡️ ${escapeHtml(dayObj.recoveryInfo)}</span></div>
       `;
     } else if (treinoSubTab === 'yoga') {
       const dayClips = (dayObj.clipIds || []).map((cid) => DATA.VIDEO_CLIPS && DATA.VIDEO_CLIPS[cid]).filter(Boolean);
@@ -796,15 +1033,12 @@
               <button class="btn btn-sm btn-yoga" data-action="play-yoga" data-yoga="${y.id}">▶ Assistir Agora</button>
               <button class="btn btn-sm" data-action="play-yoga-drive" data-yoga="${y.id}">☁️ Via Drive</button>
             </div>
-          </div>
-        `;
+          </div>`;
       }).join('');
 
       bodyHtml = `
         <section class="block-section">
-          <div class="block-header">
-            <h2 class="block-title mob"><span class="accent-bar"></span>🎥 Alongamentos em Vídeo (MP4 Offline)</h2>
-          </div>
+          <div class="block-header"><h2 class="block-title mob"><span class="accent-bar"></span>🎥 Alongamentos em Vídeo (MP4 Rápido)</h2></div>
           <div class="clip-row">
             ${dayClips.map((c) => {
               const done = !!state.clipsDone[c.id];
@@ -816,28 +1050,19 @@
                   </div>
                   <div class="clip-title">${escapeHtml(c.title)}</div>
                   <div class="clip-focus">${escapeHtml(c.focus)}</div>
-                </div>
-              `;
+                </div>`;
             }).join('')}
           </div>
         </section>
-
         <section class="block-section">
-          <div class="block-header">
-            <h2 class="block-title yoga"><span class="accent-bar"></span>🧘 Yoga Flex — Aulas do Dia</h2>
-          </div>
+          <div class="block-header"><h2 class="block-title yoga"><span class="accent-bar"></span>🧘 Yoga Flex — Aulas do Dia</h2></div>
           ${yogaHtml}
         </section>
       `;
     } else {
-      // Sub-tab: Ajustar Dia (trocar estilo, adicionar/remover exercícios, criar máquina)
       bodyHtml = `
         <section class="panel">
-          <div class="panel-title">
-            <span>⚙️ Personalizar ${dayObj.name}</span>
-            <span class="badge badge-academia">${modeObj.label}</span>
-          </div>
-          <p class="ex-meta">Troque livremente entre Musculação, Calistenia, CrossFit, Fullbody ou Híbrido, ou adicione e remova máquinas do dia.</p>
+          <div class="panel-title"><span>⚙️ Personalizar ${dayObj.name}</span><span class="badge badge-academia">${modeObj.label}</span></div>
           <div class="mode-bar">${modeChipsHtml}</div>
           <div class="form-grid">
             <button class="btn btn-primary btn-sm" data-action="open-add-machine">+ Nova Máquina / Ex.</button>
@@ -848,11 +1073,8 @@
             <button class="btn btn-sm" data-action="reset-day-plan" data-day="${dayObj.id}">↺ Restaurar Padrão</button>
           </div>
         </section>
-
         <section class="block-section">
-          <div class="block-header">
-            <h2 class="block-title"><span class="accent-bar"></span>Remover exercícios de ${dayObj.short}</h2>
-          </div>
+          <div class="block-header"><h2 class="block-title"><span class="accent-bar"></span>Exercícios em ${dayObj.short}</h2></div>
           ${exIds.map((id) => {
             const ex = getExercise(id);
             if (!ex) return '';
@@ -860,11 +1082,10 @@
               <div class="machine-row">
                 <div>
                   <strong style="font-size:13px">${escapeHtml(ex.name)}</strong>
-                  <div class="ex-meta">${DATA.MODALITY_LABELS[ex.modality]} • ${escapeHtml(ex.muscle)}</div>
+                  <div class="ex-meta">${DATA.MODALITY_LABELS[ex.modality]} • ${ex.kind === 'bodyweight' ? 'Peso Corporal' : ex.muscle}</div>
                 </div>
                 <button class="btn btn-sm" style="color:#f87171" data-action="remove-day-ex" data-day="${dayObj.id}" data-ex="${id}">Remover</button>
-              </div>
-            `;
+              </div>`;
           }).join('')}
         </section>
       `;
@@ -876,14 +1097,12 @@
       <section class="hero-card">
         <div class="hero-top">
           <div>
-            <div class="hero-day-label">${dayObj.name} • ${modeObj.label}</div>
+            <div class="hero-day-label">${dayObj.name} • ${formatDateBR(todayKey)}</div>
             <h2 class="hero-title">${currentMode === 'hibrido' ? escapeHtml(dayObj.title) : `${modeObj.label} — ${dayObj.name}`}</h2>
           </div>
-          <span class="badge badge-academia">${comp.done}/${comp.total}</span>
+          <button class="badge badge-academia" style="border:0;cursor:pointer" data-action="go-hub-cal" title="Abrir Calendário">📅 ${streak > 0 ? `🔥${streak}d` : `${comp.done}/${comp.total}`}</button>
         </div>
-
         <div class="mode-bar">${modeChipsHtml}</div>
-
         <div class="progress-wrap">
           <div class="progress-track"><div class="progress-fill" style="width:${comp.pct}%"></div></div>
         </div>
@@ -899,7 +1118,7 @@
     `;
   }
 
-  // ===== TAB 2: CARDIO & CORRIDA =====
+  // ===== TAB 2: CARDIO & CORRIDA (CONFIGURABLE TIMERS!) =====
   function getWeeklyCardioStats() {
     const loggedMin = state.cardioLogs.reduce((acc, l) => acc + (Number(l.minutes) || 0), 0);
     const loggedKm = state.cardioLogs.reduce((acc, l) => acc + (Number(l.km) || 0), 0);
@@ -928,6 +1147,14 @@
       { id: 'stopwatch', label: 'Cronômetro' }
     ].map((m) => `<button class="chip ${cTimer.mode === m.id ? 'cardio-active' : ''}" data-action="ctimer-mode" data-mode="${m.id}">${m.label}</button>`).join('');
 
+    const quickPresets = `
+      <div class="mode-bar">
+        <button class="preset-mini" data-action="ctimer-preset" data-w="90" data-r="90" data-n="8">🏃 Tiros 90/90 ×8</button>
+        <button class="preset-mini" data-action="ctimer-preset" data-w="60" data-r="30" data-n="10">🪢 Corda 60/30 ×10</button>
+        <button class="preset-mini" data-action="ctimer-preset" data-w="40" data-r="20" data-n="10">🔥 HIIT 40/20 ×10</button>
+        <button class="preset-mini" data-action="ctimer-preset" data-w="20" data-r="10" data-n="8">⚡ Tabata 20/10</button>
+      </div>`;
+
     const phaseLabelMap = { ready: 'PRONTO', work: 'FORTE / WORK', rest: 'RECUPERA / REST', done: 'CONCLUÍDO!' };
     const displayTime = formatMMSS(cTimer.mode === 'stopwatch' ? cTimer.elapsed : cTimer.secondsLeft);
 
@@ -938,7 +1165,7 @@
 
     let configInputs = '';
     if (!cTimer.running) {
-      if (cTimer.mode === 'hiit') {
+      if (cTimer.mode === 'hiit' || cTimer.mode === 'tabata') {
         configInputs = `
           <div class="form-grid three">
             <div class="field"><label>Forte (s)</label><input type="number" min="5" max="600" id="cfgWork" value="${cTimer.workSec}" /></div>
@@ -965,10 +1192,7 @@
 
     return `
       <section class="panel">
-        <div class="panel-title">
-          <span>🔥 Cardio Essencial — Semana</span>
-          <span class="badge badge-crossfit">${stats.activeCardioDays}/7 dias</span>
-        </div>
+        <div class="panel-title"><span>🔥 Cardio Essencial — Semana</span><span class="badge badge-crossfit">${stats.activeCardioDays}/7 dias</span></div>
         <div class="progress-wrap">
           <div class="progress-meta"><span>Minutos</span><span>${stats.loggedMin} / ${state.weeklyCardioGoalMin} min</span></div>
           <div class="progress-track"><div class="progress-fill cardio-fill" style="width:${minPct}%"></div></div>
@@ -980,8 +1204,9 @@
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>⏱ Timer Híbrido (Corrida &amp; WOD)</span></div>
+        <div class="panel-title"><span>⏱ Timer Híbrido (Relógio Real)</span><span class="badge">${state.timerPrefs.sound ? '🔊 Som' : '🔇 Mudo'}</span></div>
         <div class="mode-bar">${modeChips}</div>
+        ${!cTimer.running ? quickPresets : ''}
         <div class="timer-stage">
           <span class="timer-phase ${cTimer.phase}">${phaseLabelMap[cTimer.phase] || 'PRONTO'}</span>
           <div class="timer-big" id="cTimerBig">${displayTime}</div>
@@ -1017,7 +1242,7 @@
           <div class="field"><label>Zona FC</label><select id="logCardioZone"><option value="Z2">Z2 Base</option><option value="Z1">Z1 Regen</option><option value="Z3">Z3 Ritmo</option><option value="Z4">Z4 Limiar</option><option value="Z5">Z5 VO2</option></select></div>
         </div>
         <div class="pace-box"><span>Pace calculado:</span><strong id="livePacePreview">— min/km</strong></div>
-        <button class="btn btn-primary btn-full" data-action="save-cardio-log">Salvar Registro</button>
+        <button class="btn btn-primary btn-full" data-action="save-cardio-log">Salvar &amp; Marcar no Calendário</button>
       </section>
 
       <section class="panel">
@@ -1027,7 +1252,7 @@
     `;
   }
 
-  // ===== TAB 3: LUTAS (BOXE • MUAY THAI • JIU-JITSU — PRONTA PARA O FUTURO + TIMER DE ROUNDS!) =====
+  // ===== TAB 3: LUTAS (CONFIGURABLE FIGHT TIMER!) =====
   function renderLutasView() {
     const art = DATA.COMBAT_ARTS[combatArt] || DATA.COMBAT_ARTS.boxe;
     const artChips = Object.values(DATA.COMBAT_ARTS).map((a) => `
@@ -1037,7 +1262,7 @@
     const phaseMap = { ready: 'PRONTO', work: 'ROUND EM ANDAMENTO', rest: 'INTERVALO', done: 'FIM DO TREINO!' };
 
     const logsHtml = state.combatLogs.length === 0
-      ? `<p class="empty-state">Nenhum treino de luta registrado ainda. Já pode usar o diário abaixo enquanto montamos os treinos completos!</p>`
+      ? `<p class="empty-state">Nenhum treino de luta registrado ainda.</p>`
       : state.combatLogs.slice().reverse().map((l) => `
           <div class="log-item">
             <div>
@@ -1045,14 +1270,13 @@
               <span>${escapeHtml(l.date)}${l.notes ? ` • ${escapeHtml(l.notes)}` : ''}</span>
             </div>
             <button class="icon-btn" data-action="del-combat-log" data-id="${l.id}">🗑</button>
-          </div>
-        `).join('');
+          </div>`).join('');
 
     return `
       <section class="combat-hero">
         <div class="hero-top">
           <div>
-            <span class="badge badge-lutas">Em expansão • Módulo Futuro</span>
+            <span class="badge badge-lutas">Módulo de Lutas • Em Expansão</span>
             <h2 class="hero-title" style="margin-top:5px">${art.icon} ${art.name}</h2>
             <p class="hero-sub">${escapeHtml(art.tagline)}</p>
           </div>
@@ -1062,14 +1286,20 @@
 
       <section class="panel">
         <div class="panel-title">
-          <span>🔔 Timer de Rounds (${art.name})</span>
+          <span>🔔 Timer de Rounds Configurável</span>
           <span class="badge badge-lutas">${formatMMSS(fightTimer.roundSec)} × ${formatMMSS(fightTimer.restSec)}</span>
         </div>
         <div class="timer-stage">
           <span class="timer-phase ${fightTimer.phase}">${phaseMap[fightTimer.phase] || 'PRONTO'}</span>
           <div class="timer-big" id="fightTimerBig">${formatMMSS(fightTimer.secondsLeft)}</div>
-          <div class="timer-sub">Round ${fightTimer.currentRound} de ${fightTimer.rounds} • Aviso sonoro nos últimos 10s</div>
+          <div class="timer-sub">Round ${fightTimer.currentRound} de ${fightTimer.rounds} • Gongo nos últimos 10s</div>
         </div>
+        ${!fightTimer.running ? `
+          <div class="form-grid three">
+            <div class="field"><label>Round (s)</label><input type="number" id="fCfgRound" min="30" max="600" value="${fightTimer.roundSec}" /></div>
+            <div class="field"><label>Descanso (s)</label><input type="number" id="fCfgRest" min="15" max="300" value="${fightTimer.restSec}" /></div>
+            <div class="field"><label>Rounds</label><input type="number" id="fCfgCount" min="1" max="20" value="${fightTimer.rounds}" /></div>
+          </div>` : ''}
         <div class="form-grid">
           <button class="btn ${fightTimer.running ? '' : 'btn-lutas'}" data-action="ftimer-toggle">${fightTimer.running ? '⏸ Pausar' : '🔔 Iniciar Round'}</button>
           <button class="btn" data-action="ftimer-reset">↺ Zerar</button>
@@ -1077,37 +1307,26 @@
       </section>
 
       <section class="panel">
-        <div class="panel-title">
-          <span>🗺️ O que vamos criar aqui (${art.name})</span>
-          <span class="badge">Em breve</span>
-        </div>
+        <div class="panel-title"><span>🗺️ Próximas Etapas (${art.name})</span><span class="badge">Roadmap</span></div>
         <div class="roadmap-grid">
-          ${art.roadmap.map((r) => `
-            <div class="roadmap-card">
-              <strong>${escapeHtml(r.title)}</strong>
-              <span>${escapeHtml(r.desc)}</span>
-            </div>
-          `).join('')}
+          ${art.roadmap.map((r) => `<div class="roadmap-card"><strong>${escapeHtml(r.title)}</strong><span>${escapeHtml(r.desc)}</span></div>`).join('')}
         </div>
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>📝 Diário de Treino de Luta</span></div>
+        <div class="panel-title"><span>📝 Diário de Luta</span></div>
         <div class="form-grid">
           <div class="field"><label>Duração (min)</label><input type="number" id="combatMin" min="5" placeholder="60" /></div>
           <div class="field"><label>Rounds / Rolas</label><input type="number" id="combatRounds" min="1" placeholder="6" /></div>
         </div>
-        <div class="field">
-          <label>Técnicas / Observações</label>
-          <input type="text" id="combatNotes" placeholder="Ex: Sombra, aparador, passagem de guarda..." />
-        </div>
-        <button class="btn btn-lutas btn-full" data-action="save-combat-log">Registrar Treino de ${art.name}</button>
+        <div class="field"><label>Técnicas / Observações</label><input type="text" id="combatNotes" placeholder="Ex: Sombra, aparador, passagem de guarda..." /></div>
+        <button class="btn btn-lutas btn-full" data-action="save-combat-log">Registrar &amp; Marcar no Calendário</button>
         <div class="log-list">${logsHtml}</div>
       </section>
     `;
   }
 
-  // ===== TAB 4: DIETA BOA E BARATA =====
+  // ===== TAB 4: DIETA =====
   function getAllGroceryItems() {
     const builtIn = [];
     DATA.GROCERY_CATEGORIES.forEach((cat) => cat.items.forEach((it) => builtIn.push({ ...it, catId: cat.id })));
@@ -1126,16 +1345,11 @@
       <div class="segmented two">
         <button class="seg-btn ${dietSubTab === 'rotina' ? 'active' : ''}" data-action="diet-sub" data-sub="rotina">🍽️ Rotina (${mealsCompleted}/${DATA.MEAL_PLAN.length})</button>
         <button class="seg-btn ${dietSubTab === 'checklist' ? 'active' : ''}" data-action="diet-sub" data-sub="checklist">🛒 Alimentos (${checkedGroceries}/${allGroceries.length})</button>
-      </div>
-    `;
+      </div>`;
 
     if (dietSubTab === 'checklist') {
-      const catChips = [
-        { id: 'todos', label: 'Todos' },
-        ...DATA.GROCERY_CATEGORIES.map((c) => ({ id: c.id, label: c.title.split(' ')[1] || c.id }))
-      ];
+      const catChips = [{ id: 'todos', label: 'Todos' }, ...DATA.GROCERY_CATEGORIES.map((c) => ({ id: c.id, label: c.title.split(' ')[1] || c.id }))];
       const q = grocerySearch.trim().toLowerCase();
-
       const categoriesHtml = DATA.GROCERY_CATEGORIES
         .filter((cat) => groceryFilter === 'todos' || groceryFilter === cat.id)
         .map((cat) => {
@@ -1151,10 +1365,7 @@
                     <div class="grocery-item ${isChecked ? 'checked' : ''}" data-action="toggle-grocery" data-gid="${it.id}">
                       <div class="grocery-left">
                         <span class="grocery-check">${isChecked ? '✓' : ''}</span>
-                        <div>
-                          <span class="grocery-name">${escapeHtml(it.name)}</span>
-                          <span class="grocery-tip">${escapeHtml(it.tip)}</span>
-                        </div>
+                        <div><span class="grocery-name">${escapeHtml(it.name)}</span><span class="grocery-tip">${escapeHtml(it.tip)}</span></div>
                       </div>
                       <span class="badge badge-cheap">${escapeHtml(it.tag)}</span>
                     </div>`;
@@ -1172,10 +1383,7 @@
               const isChecked = !!state.groceryChecked[it.id];
               return `
                 <div class="grocery-item ${isChecked ? 'checked' : ''}" data-action="toggle-grocery" data-gid="${it.id}">
-                  <div class="grocery-left">
-                    <span class="grocery-check">${isChecked ? '✓' : ''}</span>
-                    <div><span class="grocery-name">${escapeHtml(it.name)}</span></div>
-                  </div>
+                  <div class="grocery-left"><span class="grocery-check">${isChecked ? '✓' : ''}</span><div><span class="grocery-name">${escapeHtml(it.name)}</span></div></div>
                   <button class="icon-btn" data-action="del-custom-grocery" data-gid="${it.id}">🗑</button>
                 </div>`;
             }).join('')}
@@ -1193,28 +1401,19 @@
             <button class="btn btn-primary btn-sm" data-action="add-custom-grocery">+ Adicionar</button>
           </div>
         </section>
-        <input type="search" id="grocerySearchInput" class="search-input" placeholder="Buscar alimento (Ovo, Aveia, Beterraba...)" value="${escapeHtml(grocerySearch)}" />
+        <input type="search" id="grocerySearchInput" class="search-input" placeholder="Buscar alimento..." value="${escapeHtml(grocerySearch)}" />
         <div class="mode-bar">${catChips.map((c) => `<button class="chip ${groceryFilter === c.id ? 'active' : ''}" data-action="grocery-filter" data-filter="${c.id}">${escapeHtml(c.label)}</button>`).join('')}</div>
-        ${categoriesHtml}
-        ${customHtml}
-        <button class="btn btn-full" data-action="clear-grocery-checks">↺ Desmarcar checklist</button>
-      `;
+        ${categoriesHtml}${customHtml}
+        <button class="btn btn-full" data-action="clear-grocery-checks">↺ Desmarcar checklist</button>`;
     }
 
-    const goalChips = Object.values(DATA.DIET_GOALS).map((g) => `
-      <button class="chip ${state.dietGoal === g.id ? 'active' : ''}" data-action="set-diet-goal" data-goal="${g.id}">${escapeHtml(g.label)}</button>
-    `).join('');
-
+    const goalChips = Object.values(DATA.DIET_GOALS).map((g) => `<button class="chip ${state.dietGoal === g.id ? 'active' : ''}" data-action="set-diet-goal" data-goal="${g.id}">${escapeHtml(g.label)}</button>`).join('');
     const mealsHtml = DATA.MEAL_PLAN.map((meal) => {
       const isDone = !!state.mealsDone[meal.id];
       return `
         <article class="meal-card ${isDone ? 'done' : ''}">
           <div class="meal-head">
-            <div>
-              <span class="meal-time">${escapeHtml(meal.time)}</span>
-              <h3 class="meal-title">${escapeHtml(meal.title)}</h3>
-              <p class="ex-meta">${escapeHtml(meal.macros)}</p>
-            </div>
+            <div><span class="meal-time">${escapeHtml(meal.time)}</span><h3 class="meal-title">${escapeHtml(meal.title)}</h3><p class="ex-meta">${escapeHtml(meal.macros)}</p></div>
             <button class="set-check" style="${isDone ? 'background:var(--lime);color:#06111d;border-color:var(--lime)' : ''}" data-action="toggle-meal" data-meal="${meal.id}">${isDone ? '✓' : '○'}</button>
           </div>
           <ul class="meal-items">${meal.items.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
@@ -1245,24 +1444,166 @@
         </div>
       </section>
       <section class="block-section">
-        <div class="block-header">
-          <h2 class="block-title"><span class="accent-bar"></span>Refeições do Dia</h2>
-          <button class="text-btn" data-action="reset-day-diet">Zerar dia</button>
-        </div>
+        <div class="block-header"><h2 class="block-title"><span class="accent-bar"></span>Refeições do Dia</h2><button class="text-btn" data-action="reset-day-diet">Zerar dia</button></div>
         ${mealsHtml}
+      </section>`;
+  }
+
+  // ===== SVG CHART HELPERS =====
+  function renderSvgBarChart(items, color, unit) {
+    if (!items || items.length === 0) return '<p class="empty-state" style="padding:10px">Conclua treinos para ver seu gráfico crescer aqui!</p>';
+    const maxV = Math.max(...items.map((x) => x.val), 1);
+    const barW = Math.floor(260 / Math.max(items.length, 5)) - 4;
+    const gap = Math.floor(280 / Math.max(items.length, 1));
+    const bars = items.map((it, idx) => {
+      const h = Math.max(4, Math.round((it.val / maxV) * 68));
+      const x = 10 + idx * gap + Math.max(0, (gap - barW) / 2);
+      const y = 78 - h;
+      return `
+        <rect x="${x.toFixed(1)}" y="${y}" width="${Math.min(28, barW)}" height="${h}" rx="4" fill="${color}" opacity="0.9" />
+        <text x="${(x + Math.min(28, barW) / 2).toFixed(1)}" y="92" fill="#9fb2c8" font-size="8" text-anchor="middle">${escapeHtml(it.label)}</text>`;
+    }).join('');
+    return `
+      <div class="svg-chart-wrap">
+        <svg viewBox="0 0 300 98" width="100%" height="106" preserveAspectRatio="none">${bars}</svg>
+        <div class="chart-legend"><span>Máx: ${maxV.toLocaleString('pt-BR')} ${unit}</span><span>Últimos ${items.length} registros</span></div>
+      </div>`;
+  }
+
+  function renderSvgLineChart(points, color, unit) {
+    if (!points || points.length === 0) return '<p class="empty-state" style="padding:10px">Sem dados registrados ainda para este exercício.</p>';
+    if (points.length === 1) {
+      return `<p class="ex-meta">1º registro em <strong>${points[0].label}</strong>: <strong>${points[0].val} ${unit}</strong>. Continue treinando para ver a curva de evolução!</p>`;
+    }
+    const vals = points.map((p) => p.val);
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    const span = Math.max(1, maxV - minV);
+    const coords = points.map((p, i) => {
+      const x = 14 + (i / (points.length - 1)) * 272;
+      const y = 72 - ((p.val - minV) / span) * 56;
+      return { x, y, val: p.val, label: p.label };
+    });
+    const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    const dots = coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.6" fill="${color}" />`).join('');
+    const delta = vals[vals.length - 1] - vals[0];
+    const deltaTxt = `${delta >= 0 ? '+' : ''}${Number(delta.toFixed(1))} ${unit}`;
+    return `
+      <div class="svg-chart-wrap">
+        <svg viewBox="0 0 300 86" width="100%" height="96" preserveAspectRatio="none">
+          <polyline fill="none" stroke="${color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+          ${dots}
+        </svg>
+        <div class="chart-legend"><span>Início: ${vals[0]} ${unit}</span><span>Atual: ${vals[vals.length - 1]} ${unit} (${deltaTxt})</span></div>
+      </div>`;
+  }
+
+  // ===== TAB 5: HUB (CALENDÁRIO + PROGRESSO/GRÁFICOS + BIBLIOTECA + MÁQUINAS) =====
+  function renderCalendarSubTab(seg) {
+    const firstDay = new Date(calYear, calMonth, 1);
+    const startWeekday = firstDay.getDay(); // 0=Dom..6=Sab
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const monthName = firstDay.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const streak = computeStreak();
+
+    let monthActiveDays = 0;
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) cells.push('<div class="cal-cell empty"></div>');
+
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const dKey = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const rec = state.dailyHistory[dKey];
+      const hasAny = rec && (rec.strength || rec.cardio || rec.lutas || rec.yoga || rec.dieta);
+      if (rec && (rec.strength || rec.cardio || rec.lutas || rec.yoga)) monthActiveDays += 1;
+      const isToday = dKey === todayKey;
+      const isSel = dKey === selectedCalDate;
+
+      const dots = [];
+      if (rec?.strength) dots.push('<span class="cal-dot f"></span>');
+      if (rec?.cardio) dots.push('<span class="cal-dot c"></span>');
+      if (rec?.lutas) dots.push('<span class="cal-dot l"></span>');
+      if (rec?.yoga) dots.push('<span class="cal-dot y"></span>');
+      if (rec?.dieta) dots.push('<span class="cal-dot d"></span>');
+
+      cells.push(`
+        <button class="cal-cell ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''} ${hasAny ? 'has-activity' : ''}" data-action="cal-select" data-date="${dKey}">
+          ${isToday ? '<span class="cal-today-tag" title="Hoje"></span>' : ''}
+          <span class="cal-num">${dayNum}</span>
+          <div class="cal-dots">${dots.join('')}</div>
+        </button>`);
+    }
+
+    const selRec = ensureDayRecord(selectedCalDate);
+    const isSelToday = selectedCalDate === todayKey;
+
+    return `
+      ${seg}
+      <section class="panel">
+        <div class="cal-header">
+          <button class="icon-btn" data-action="cal-prev" aria-label="Mês anterior">‹</button>
+          <div style="text-align:center">
+            <div class="cal-month-title">${escapeHtml(monthName)}</div>
+            <div class="ex-meta">🔥 Sequência: <strong>${streak}d</strong> • Ativos no mês: <strong>${monthActiveDays}</strong></div>
+          </div>
+          <div style="display:flex;gap:5px">
+            <button class="btn btn-sm" data-action="cal-today">Hoje</button>
+            <button class="icon-btn" data-action="cal-next" aria-label="Próximo mês">›</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="cal-weekdays"><span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span></div>
+          <div class="cal-grid">${cells.join('')}</div>
+        </div>
+
+        <div style="display:flex;gap:10px;font-size:10.5px;color:var(--text-muted);justify-content:center;flex-wrap:wrap">
+          <span>🔵 Força/Calist.</span><span>🟠 Cardio</span><span>🔴 Lutas</span><span>🟢 Yoga</span><span>🟩 Dieta</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>📌 ${formatDateBR(selectedCalDate)} ${isSelToday ? '(HOJE)' : ''}</span>
+          <span class="badge badge-academia">Auto + Manual</span>
+        </div>
+        <p class="ex-meta">Os treinos de hoje são marcados automaticamente. Toque abaixo para marcar ou ajustar qualquer dia:</p>
+
+        <div class="day-log-toggles">
+          <button class="toggle-tag ${selRec.strength ? 'on-f' : ''}" data-action="cal-toggle" data-date="${selectedCalDate}" data-field="strength">🔵 Força / Calistenia</button>
+          <button class="toggle-tag ${selRec.cardio ? 'on-c' : ''}" data-action="cal-toggle" data-date="${selectedCalDate}" data-field="cardio">🟠 Cardio / Corrida</button>
+          <button class="toggle-tag ${selRec.lutas ? 'on-l' : ''}" data-action="cal-toggle" data-date="${selectedCalDate}" data-field="lutas">🔴 Lutas</button>
+          <button class="toggle-tag ${selRec.yoga ? 'on-y' : ''}" data-action="cal-toggle" data-date="${selectedCalDate}" data-field="yoga">🟢 Yoga / Alongar</button>
+          <button class="toggle-tag ${selRec.dieta ? 'on-d' : ''}" data-action="cal-toggle" data-date="${selectedCalDate}" data-field="dieta">🟩 Dieta</button>
+        </div>
+
+        ${(selRec.setsDone || selRec.volumeKg || selRec.bwReps || selRec.cardioMin) ? `
+          <div class="macro-grid">
+            <div class="macro-pill"><strong style="color:var(--accent)">${selRec.setsDone || 0}</strong><span>Séries</span></div>
+            <div class="macro-pill"><strong style="color:var(--lime)">${selRec.volumeKg || 0}</strong><span>Vol. kg</span></div>
+            <div class="macro-pill"><strong style="color:var(--calistenia)">${selRec.bwReps || 0}</strong><span>Reps PC</span></div>
+            <div class="macro-pill"><strong style="color:var(--cardio)">${selRec.cardioMin || 0}m</strong><span>Cardio</span></div>
+          </div>` : ''}
+
+        ${selRec.exercises && selRec.exercises.length > 0 ? `<p class="ex-meta"><strong>Feitos:</strong> ${escapeHtml(selRec.exercises.join(', '))}</p>` : ''}
+
+        <div class="field">
+          <label>Anotação do dia</label>
+          <input type="text" id="calDayNoteInput" data-date="${selectedCalDate}" value="${escapeHtml(selRec.note || '')}" placeholder="Ex: Aumentei carga no supino, corrida leve 5km..." />
+        </div>
       </section>
     `;
   }
 
-  // ===== TAB 5: HUB (PROGRESSO + BIBLIOTECA GIFS/MP4/YOGA + MINHAS MÁQUINAS) =====
   function renderHubView() {
     const seg = `
-      <div class="segmented">
-        <button class="seg-btn ${hubSubTab === 'progresso' ? 'active' : ''}" data-action="hub-sub" data-sub="progresso">📊 Progresso</button>
-        <button class="seg-btn ${hubSubTab === 'biblioteca' ? 'active' : ''}" data-action="hub-sub" data-sub="biblioteca">🎬 Biblioteca</button>
-        <button class="seg-btn ${hubSubTab === 'maquinas' ? 'active' : ''}" data-action="hub-sub" data-sub="maquinas">🛠️ Máquinas</button>
-      </div>
-    `;
+      <div class="segmented four">
+        <button class="seg-btn ${hubSubTab === 'calendario' ? 'active' : ''}" data-action="hub-sub" data-sub="calendario">📅 Agenda</button>
+        <button class="seg-btn ${hubSubTab === 'progresso' ? 'active' : ''}" data-action="hub-sub" data-sub="progresso">📈 Gráficos</button>
+        <button class="seg-btn ${hubSubTab === 'biblioteca' ? 'active' : ''}" data-action="hub-sub" data-sub="biblioteca">🎬 Mídia</button>
+        <button class="seg-btn ${hubSubTab === 'maquinas' ? 'active' : ''}" data-action="hub-sub" data-sub="maquinas">🛠️ Máq.</button>
+      </div>`;
+
+    if (hubSubTab === 'calendario') return renderCalendarSubTab(seg);
 
     if (hubSubTab === 'maquinas') {
       const allEx = Object.values(getAllExercises());
@@ -1273,16 +1614,10 @@
       return `
         ${seg}
         <section class="panel">
-          <div class="panel-title">
-            <span>🛠️ Minhas Máquinas &amp; Exercícios</span>
-            <span class="badge badge-academia">${allEx.length - disabledCount} ativos</span>
-          </div>
-          <p class="ex-meta">Desative qualquer máquina que não existe na sua academia ou crie novas máquinas personalizadas.</p>
-          <button class="btn btn-primary btn-full" data-action="open-add-machine">+ Cadastrar Nova Máquina / Exercício</button>
+          <div class="panel-title"><span>🛠️ Minhas Máquinas &amp; Exercícios</span><span class="badge badge-academia">${allEx.length - disabledCount} ativos</span></div>
+          <button class="btn btn-primary btn-full" data-action="open-add-machine">+ Cadastrar Nova Máquina / Peso Corporal</button>
         </section>
-
         <input type="search" id="machineSearchInput" class="search-input" placeholder="Buscar máquina ou exercício..." value="${escapeHtml(machineSearch)}" />
-
         <div class="block-section">
           ${filtered.map((ex) => {
             const isOff = !!state.disabledExercises[ex.id];
@@ -1290,30 +1625,26 @@
               <div class="machine-row ${isOff ? 'disabled' : ''}">
                 <div style="min-width:0">
                   <strong style="font-size:13px">${escapeHtml(ex.name)}</strong>
-                  <div class="ex-meta">${DATA.MODALITY_LABELS[ex.modality]} • ${escapeHtml(ex.muscle)}</div>
+                  <div class="ex-meta">${DATA.MODALITY_LABELS[ex.modality]} • ${ex.kind === 'bodyweight' ? '🤸 Peso Corporal' : ex.muscle}</div>
                 </div>
                 <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
-                  ${ex.isCustomMachine ? `<button class="icon-btn" data-action="del-custom-machine" data-ex="${ex.id}" title="Excluir">🗑</button>` : ''}
+                  ${ex.isCustomMachine ? `<button class="icon-btn" data-action="del-custom-machine" data-ex="${ex.id}">🗑</button>` : ''}
                   <button class="switch-pill ${isOff ? '' : 'on'}" data-action="toggle-machine" data-ex="${ex.id}">${isOff ? 'OFF' : 'ON'}</button>
                 </div>
-              </div>
-            `;
+              </div>`;
           }).join('')}
-        </div>
-      `;
+        </div>`;
     }
 
     if (hubSubTab === 'biblioteca') {
       const clipCount = Object.keys(DATA.VIDEO_CLIPS || {}).length;
       const exListAll = Object.values(getAllExercises()).filter((ex) => !state.disabledExercises[ex.id]);
-
       const libTabs = `
         <div class="segmented">
           <button class="seg-btn ${libSubTab === 'gifs' ? 'active' : ''}" data-action="lib-sub" data-sub="gifs">GIFs (${exListAll.length})</button>
           <button class="seg-btn ${libSubTab === 'clips' ? 'active' : ''}" data-action="lib-sub" data-sub="clips">MP4 (${clipCount})</button>
           <button class="seg-btn ${libSubTab === 'yoga' ? 'active' : ''}" data-action="lib-sub" data-sub="yoga">Yoga (${DATA.YOGA_FLEX.length})</button>
-        </div>
-      `;
+        </div>`;
 
       if (libSubTab === 'clips') {
         const catChips = [
@@ -1324,8 +1655,7 @@
         ];
         const clips = Object.values(DATA.VIDEO_CLIPS || {}).filter((c) => clipFilter === 'todos' || c.category === clipFilter);
         return `
-          ${seg}
-          ${libTabs}
+          ${seg}${libTabs}
           <div class="mode-bar">${catChips.map((f) => `<button class="chip ${clipFilter === f.id ? 'active' : ''}" data-action="clip-filter" data-filter="${f.id}">${f.label}</button>`).join('')}</div>
           <div class="clip-row">
             ${clips.map((c) => {
@@ -1347,12 +1677,8 @@
         const doneCount = DATA.YOGA_FLEX.filter((y) => state.yogaDone[y.id]).length;
         const modules = [...new Set(DATA.YOGA_FLEX.map((y) => y.module))];
         return `
-          ${seg}
-          ${libTabs}
-          <section class="panel">
-            <div class="panel-title"><span>🧘 Yoga Flex (Local + Drive)</span><span class="badge badge-yoga">${doneCount}/${DATA.YOGA_FLEX.length}</span></div>
-            <p class="ex-meta">Play local no PC ou nuvem Google Drive no celular/APK.</p>
-          </section>
+          ${seg}${libTabs}
+          <section class="panel"><div class="panel-title"><span>🧘 Yoga Flex (Drive)</span><span class="badge badge-yoga">${doneCount}/${DATA.YOGA_FLEX.length}</span></div></section>
           ${modules.map((mod) => `
             <section class="block-section">
               <div class="block-header"><h2 class="block-title yoga"><span class="accent-bar"></span>${escapeHtml(mod)}</h2></div>
@@ -1361,11 +1687,7 @@
                 return `
                   <div class="yoga-card ${isDone ? 'done' : ''}">
                     <div class="yoga-top">
-                      <div>
-                        <span class="badge badge-yoga">${y.duration}</span>
-                        <h3 class="yoga-title" style="margin-top:4px">${escapeHtml(y.title)}</h3>
-                        <p class="ex-meta">${escapeHtml(y.focus)}</p>
-                      </div>
+                      <div><span class="badge badge-yoga">${y.duration}</span><h3 class="yoga-title" style="margin-top:4px">${escapeHtml(y.title)}</h3><p class="ex-meta">${escapeHtml(y.focus)}</p></div>
                       <button class="set-check" style="${isDone ? 'background:var(--yoga);color:#06111d;border-color:var(--yoga)' : ''}" data-action="toggle-yoga" data-yoga="${y.id}">${isDone ? '✓' : '○'}</button>
                     </div>
                     <div class="yoga-actions">
@@ -1374,26 +1696,17 @@
                     </div>
                   </div>`;
               }).join('')}
-            </section>`).join('')}
-        `;
+            </section>`).join('')}`;
       }
 
-      // GIFs grid
       const filters = [
-        { id: 'todos', label: 'Todos' },
-        { id: 'academia', label: 'Academia' },
-        { id: 'calistenia', label: 'Calistenia' },
-        { id: 'crossfit', label: 'CrossFit' },
-        { id: 'corrida', label: 'Corrida' },
-        { id: 'cardio', label: 'Cardio' },
-        { id: 'mobilidade', label: 'Mobilidade' }
+        { id: 'todos', label: 'Todos' }, { id: 'academia', label: 'Academia' }, { id: 'calistenia', label: 'Calistenia' },
+        { id: 'crossfit', label: 'CrossFit' }, { id: 'corrida', label: 'Corrida' }, { id: 'cardio', label: 'Cardio' }, { id: 'mobilidade', label: 'Mobilidade' }
       ];
       const q = libSearch.trim().toLowerCase();
       const list = exListAll.filter((ex) => (libFilter === 'todos' || ex.modality === libFilter) && (!q || ex.name.toLowerCase().includes(q) || ex.muscle.toLowerCase().includes(q)));
-
       return `
-        ${seg}
-        ${libTabs}
+        ${seg}${libTabs}
         <input type="search" id="libSearchInput" class="search-input" placeholder="Buscar exercício ou máquina..." value="${escapeHtml(libSearch)}" />
         <div class="mode-bar">${filters.map((f) => `<button class="chip ${libFilter === f.id ? 'active' : ''}" data-action="lib-filter" data-filter="${f.id}">${f.label}</button>`).join('')}</div>
         <div class="lib-grid">
@@ -1406,70 +1719,89 @@
                 <p class="lib-card-muscle">${escapeHtml(ex.muscle)}</p>
               </div>
             </div>`).join('')}
-        </div>
-      `;
+        </div>`;
     }
 
-    // Default Hub sub-tab: Progresso
+    // Sub-tab: Progresso & Gráficos de Desenvolvimento + Config Timers
     let totalSetsDone = 0;
     let totalVolumeKg = 0;
+    let totalBwReps = 0;
     Object.entries(state.setsData).forEach(([key, sets]) => {
       const ex = getExercise(key.split(':')[1]);
       sets.forEach((s) => {
         if (!s.done) return;
         totalSetsDone += 1;
-        if (ex && ex.kind === 'strength') {
-          const kg = parseFloat(String(s.col1).replace(',', '.'));
-          const reps = parseInt(String(s.col2), 10);
-          if (!isNaN(kg) && !isNaN(reps)) totalVolumeKg += kg * reps;
+        if (ex && ex.kind === 'bodyweight') totalBwReps += parseInt(String(s.col1), 10) || 0;
+        else if (ex && ex.kind === 'strength') {
+          const kg = parseFloat(String(s.col1).replace(',', '.')) || 0;
+          const reps = parseInt(String(s.col2), 10) || 0;
+          totalVolumeKg += kg * reps;
         }
       });
     });
 
     const cardioStats = getWeeklyCardioStats();
-    const yogaCount = DATA.YOGA_FLEX.filter((y) => state.yogaDone[y.id]).length;
+    const streak = computeStreak();
 
-    const matrixHtml = DATA.WEEKLY_PLAN.map((d) => {
-      const exIds = getDayExercisesList(d);
-      const sOn = exIds.some((id) => { const ex = getExercise(id); return ex && ['academia', 'crossfit', 'calistenia'].includes(ex.modality) && ensureSets(d.id, id).some((s) => s.done); });
-      const cOn = exIds.some((id) => { const ex = getExercise(id); return ex && ['corrida', 'cardio'].includes(ex.modality) && ensureSets(d.id, id).some((s) => s.done); });
-      const yOn = d.yogaIds.some((yId) => state.yogaDone[yId]);
-      return `
-        <div class="matrix-col">
-          <span>${d.short}</span>
-          <span class="status-dot ${sOn ? 's-on' : ''}"></span>
-          <span class="status-dot ${cOn ? 'c-on' : ''}"></span>
-          <span class="status-dot ${yOn ? 'y-on' : ''}"></span>
-        </div>`;
-    }).join('');
+    // Chart 1: Selected Exercise Development (Strength maxKg or Bodyweight maxReps)
+    const chartableExs = Object.values(getAllExercises()).filter((e) => e.kind === 'strength' || e.kind === 'bodyweight');
+    if (!getExercise(selectedChartExId) && chartableExs.length) selectedChartExId = chartableExs[0].id;
+    const selEx = getExercise(selectedChartExId);
+    const exHist = state.exerciseHistory[selectedChartExId] || [];
+    const exPoints = exHist.slice(-10).map((h) => ({
+      label: h.date.slice(5).replace('-', '/'),
+      val: selEx && selEx.kind === 'bodyweight' ? h.maxReps : h.maxKg
+    })).filter((p) => p.val > 0);
+    const exPr = getExercisePR(selectedChartExId);
 
-    let weightChartHtml = '<p class="empty-state" style="padding:8px">Registre seu peso corporal para ver o gráfico.</p>';
-    if (state.weightLogs.length >= 2) {
-      const pts = state.weightLogs.slice(-12);
-      const vals = pts.map((p) => p.kg);
-      const minV = Math.min(...vals) - 0.5;
-      const maxV = Math.max(...vals) + 0.5;
-      const range = Math.max(1, maxV - minV);
-      const coords = pts.map((p, i) => `${(10 + (i / (pts.length - 1)) * 280).toFixed(1)},${(78 - ((p.kg - minV) / range) * 64).toFixed(1)}`).join(' ');
-      weightChartHtml = `<div class="chart-box"><svg viewBox="0 0 300 90" width="100%" height="100%" preserveAspectRatio="none"><polyline fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /></svg></div>`;
-    } else if (state.weightLogs.length === 1) {
-      weightChartHtml = `<p class="ex-meta">Peso atual: <strong>${state.weightLogs[0].kg} kg</strong> (${state.weightLogs[0].date})</p>`;
-    }
+    // Chart 2: Daily Volume / Cardio bars from dailyHistory
+    const histDates = Object.keys(state.dailyHistory).sort().slice(-10);
+    const volBars = histDates
+      .map((d) => ({ label: d.slice(8), val: state.dailyHistory[d].volumeKg || 0 }))
+      .filter((x) => x.val > 0);
+    const cardioBars = state.cardioLogs.slice(-10).map((l) => ({ label: l.date, val: Number(l.minutes) || 0 }));
+
+    // Chart 3: Body Weight
+    const weightPts = state.weightLogs.slice(-12).map((w) => ({ label: w.date, val: Number(w.kg) }));
 
     return `
       ${seg}
       <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Séries</div><div class="kpi-value accent">${totalSetsDone}</div><div class="kpi-sub">Concluídas</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sequência</div><div class="kpi-value accent">🔥 ${streak}d</div><div class="kpi-sub">${totalSetsDone} séries na semana</div></div>
         <div class="kpi-card"><div class="kpi-label">Cardio</div><div class="kpi-value cardio">${cardioStats.loggedMin}m</div><div class="kpi-sub">${cardioStats.loggedKm.toFixed(1)} km</div></div>
-        <div class="kpi-card"><div class="kpi-label">Volume</div><div class="kpi-value">${totalVolumeKg.toLocaleString('pt-BR')} kg</div><div class="kpi-sub">Carga × Reps</div></div>
-        <div class="kpi-card"><div class="kpi-label">Yoga &amp; Lutas</div><div class="kpi-value yoga">${yogaCount} / ${state.combatLogs.length}</div><div class="kpi-sub">Aulas / Treinos</div></div>
+        <div class="kpi-card"><div class="kpi-label">Força (kg)</div><div class="kpi-value">${totalVolumeKg.toLocaleString('pt-BR')}</div><div class="kpi-sub">Volume total</div></div>
+        <div class="kpi-card"><div class="kpi-label">Peso Corporal</div><div class="kpi-value yoga">${totalBwReps}</div><div class="kpi-sub">Reps sem máquina</div></div>
       </div>
 
       <section class="panel">
-        <div class="panel-title"><span>Mapa Híbrido da Semana</span></div>
-        <div class="week-matrix">${matrixHtml}</div>
-        <div style="display:flex;gap:12px;font-size:11px;color:var(--text-muted);justify-content:center">
-          <span>🔵 Força</span><span>🟠 Cardio</span><span>🟢 Yoga</span>
+        <div class="panel-title">
+          <span>🏆 Desenvolvimento por Exercício</span>
+          <span class="badge badge-cheap">${selEx?.kind === 'bodyweight' ? `PR: ${exPr.bestReps} reps` : `PR: ${exPr.bestKg} kg`}</span>
+        </div>
+        <div class="field">
+          <select id="chartExSelect">
+            ${chartableExs.map((e) => `<option value="${e.id}" ${e.id === selectedChartExId ? 'selected' : ''}>${e.kind === 'bodyweight' ? '🤸 ' : '🏋️ '}${escapeHtml(e.name)}</option>`).join('')}
+          </select>
+        </div>
+        ${renderSvgLineChart(exPoints, selEx?.kind === 'bodyweight' ? '#a78bfa' : '#38bdf8', selEx?.kind === 'bodyweight' ? 'reps' : 'kg')}
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span>📊 Volume de Força (kg por dia)</span></div>
+        ${renderSvgBarChart(volBars, '#38bdf8', 'kg')}
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span>🏃 Evolução de Cardio (min por sessão)</span></div>
+        ${renderSvgBarChart(cardioBars, '#fb923c', 'min')}
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span>⚖️ Evolução do Peso Corporal</span></div>
+        ${renderSvgLineChart(weightPts, '#4ade80', 'kg')}
+        <div class="form-grid">
+          <input type="number" step="0.1" id="bodyWeightInput" class="set-input" placeholder="Ex: 78.5 kg" style="text-align:left;padding:0 11px;height:40px" />
+          <button class="btn btn-primary btn-sm" data-action="save-weight">Registrar Peso</button>
         </div>
       </section>
 
@@ -1479,38 +1811,44 @@
         <div class="phase-list">
           ${(DATA.EIGHT_WEEK_PLAN || []).map((p) => {
             const isCur = p.weeks.includes(state.currentWeek);
-            return `
-              <div class="phase-card ${isCur ? 'current' : ''}">
-                <span class="meal-time">${escapeHtml(p.label)} ${isCur ? '• ATUAL' : ''}</span>
-                <h4>${escapeHtml(p.title)}</h4>
-                <p>${escapeHtml(p.text)}</p>
-                ${isCur ? `<ul>${p.list.map((li) => `<li>${escapeHtml(li)}</li>`).join('')}</ul>` : ''}
-              </div>`;
+            return `<div class="phase-card ${isCur ? 'current' : ''}"><span class="meal-time">${escapeHtml(p.label)} ${isCur ? '• ATUAL' : ''}</span><h4>${escapeHtml(p.title)}</h4><p>${escapeHtml(p.text)}</p>${isCur ? `<ul>${p.list.map((li) => `<li>${escapeHtml(li)}</li>`).join('')}</ul>` : ''}</div>`;
           }).join('')}
         </div>
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>⚖️ Peso Corporal</span></div>
-        ${weightChartHtml}
-        <div class="form-grid">
-          <input type="number" step="0.1" id="bodyWeightInput" class="set-input" placeholder="Ex: 78.5 kg" style="text-align:left;padding:0 11px;height:40px" />
-          <button class="btn btn-primary btn-sm" data-action="save-weight">Registrar</button>
+        <div class="panel-title"><span>⚙️ Configurações de Timers &amp; Cargas</span></div>
+        <div class="settings-row">
+          <span>🔊 Som dos timers (bips / gongo)</span>
+          <button class="switch-pill ${state.timerPrefs.sound ? 'on' : ''}" data-action="toggle-pref" data-pref="sound">${state.timerPrefs.sound ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="settings-row">
+          <span>📳 Vibração no celular</span>
+          <button class="switch-pill ${state.timerPrefs.vibrate ? 'on' : ''}" data-action="toggle-pref" data-pref="vibrate">${state.timerPrefs.vibrate ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="settings-row">
+          <span>⏱ Auto-iniciar descanso ao marcar série</span>
+          <button class="switch-pill ${state.timerPrefs.autoRest ? 'on' : ''}" data-action="toggle-pref" data-pref="autoRest">${state.timerPrefs.autoRest ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="settings-row">
+          <span>🏋️ Passo dos botões − / + de carga</span>
+          <button class="switch-pill on" data-action="cycle-load-step">±${state.timerPrefs.loadStep} kg</button>
         </div>
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>⚙️ Backup &amp; Nova Semana</span></div>
+        <div class="panel-title"><span>💾 Dados Locais &amp; Backup (PC ↔ Celular)</span></div>
+        <p class="ex-meta">Seus dados ficam salvos localmente neste navegador. Exporte ou importe o JSON para sincronizar entre computador e celular!</p>
         <div class="form-grid">
           <button class="btn btn-sm" data-action="export-backup">⬇ Exportar JSON</button>
           <button class="btn btn-sm" data-action="import-backup">⬆ Importar JSON</button>
         </div>
-        <button class="btn btn-full btn-sm" data-action="new-week">🔄 Iniciar Nova Semana (mantém cargas)</button>
+        <button class="btn btn-full btn-sm" data-action="new-week">🔄 Iniciar Nova Semana (mantém histórico e cargas)</button>
       </section>
     `;
   }
 
-  // ===== Cardio Timer Logic =====
+  // ===== Timestamp-Accurate Cardio Timer =====
   function configureCardioMode(mode) {
     stopCardioTimer();
     cTimer.mode = mode;
@@ -1518,6 +1856,7 @@
     cTimer.currentRound = 1;
     cTimer.amrapCount = 0;
     cTimer.elapsed = 0;
+    cTimer.accumMs = 0;
     if (mode === 'tabata') { cTimer.workSec = 20; cTimer.restSec = 10; cTimer.rounds = 8; cTimer.secondsLeft = 20; }
     else if (mode === 'hiit') { cTimer.workSec = 40; cTimer.restSec = 20; cTimer.rounds = 10; cTimer.secondsLeft = 40; }
     else if (mode === 'emom') { cTimer.secondsLeft = 60; }
@@ -1527,6 +1866,9 @@
   }
 
   function stopCardioTimer() {
+    if (cTimer.running && cTimer.mode === 'stopwatch') {
+      cTimer.accumMs += Date.now() - cTimer.startMs;
+    }
     cTimer.running = false;
     clearInterval(cTimer.interval);
     cTimer.interval = null;
@@ -1534,7 +1876,7 @@
 
   function toggleCardioTimer() {
     if (cTimer.running) { stopCardioTimer(); render(); return; }
-    if (cTimer.phase === 'ready') {
+    if (cTimer.phase === 'ready' || cTimer.phase === 'done') {
       const wEl = document.getElementById('cfgWork');
       const rEl = document.getElementById('cfgRest');
       const rndEl = document.getElementById('cfgRounds');
@@ -1552,31 +1894,43 @@
       else if (cTimer.mode === 'amrap') cTimer.secondsLeft = cTimer.amrapMin * 60;
       beep(1040, 0.22, 0.24);
     }
+    cTimer.startMs = Date.now();
+    cTimer.endMs = Date.now() + cTimer.secondsLeft * 1000;
+    cTimer.lastBeepSec = -1;
     cTimer.running = true;
     render();
+
     cTimer.interval = setInterval(() => {
       if (!cTimer.running) return;
       if (cTimer.mode === 'stopwatch') {
-        cTimer.elapsed += 1;
+        cTimer.elapsed = Math.floor((cTimer.accumMs + (Date.now() - cTimer.startMs)) / 1000);
         const big = document.getElementById('cTimerBig');
         if (big) big.textContent = formatMMSS(cTimer.elapsed);
         return;
       }
-      cTimer.secondsLeft -= 1;
-      if (cTimer.secondsLeft <= 3 && cTimer.secondsLeft > 0) beep(700, 0.08, 0.14);
+      cTimer.secondsLeft = Math.max(0, Math.ceil((cTimer.endMs - Date.now()) / 1000));
+      if (cTimer.secondsLeft <= 3 && cTimer.secondsLeft > 0 && cTimer.secondsLeft !== cTimer.lastBeepSec) {
+        cTimer.lastBeepSec = cTimer.secondsLeft;
+        beep(700, 0.08, 0.14);
+      }
       if (cTimer.secondsLeft <= 0) {
+        cTimer.lastBeepSec = -1;
         if (cTimer.mode === 'hiit' || cTimer.mode === 'tabata') {
           if (cTimer.phase === 'work') {
             if (cTimer.currentRound >= cTimer.rounds) {
-              cTimer.phase = 'done'; stopCardioTimer(); beep(1320, 0.4, 0.25); vibrate([150, 80, 150]); showToast('HIIT concluído!'); render(); return;
+              cTimer.phase = 'done'; stopCardioTimer(); beep(1320, 0.4, 0.25); vibrate([150, 80, 150]);
+              const rec = ensureDayRecord(getDateKey()); rec.cardio = true; saveState();
+              showToast('HIIT concluído & marcado no calendário! 🔥'); render(); return;
             }
-            cTimer.phase = 'rest'; cTimer.secondsLeft = cTimer.restSec; beep(520, 0.22, 0.2); vibrate(90);
+            cTimer.phase = 'rest'; cTimer.secondsLeft = cTimer.restSec; cTimer.endMs = Date.now() + cTimer.restSec * 1000;
+            beep(520, 0.22, 0.2); vibrate(90);
           } else {
-            cTimer.currentRound += 1; cTimer.phase = 'work'; cTimer.secondsLeft = cTimer.workSec; beep(1080, 0.24, 0.24); vibrate(120);
+            cTimer.currentRound += 1; cTimer.phase = 'work'; cTimer.secondsLeft = cTimer.workSec; cTimer.endMs = Date.now() + cTimer.workSec * 1000;
+            beep(1080, 0.24, 0.24); vibrate(120);
           }
         } else if (cTimer.mode === 'emom') {
           if (cTimer.currentRound >= cTimer.emomMin) { cTimer.phase = 'done'; stopCardioTimer(); beep(1320, 0.4, 0.25); showToast('EMOM concluído!'); render(); return; }
-          cTimer.currentRound += 1; cTimer.secondsLeft = 60; beep(1080, 0.25, 0.24);
+          cTimer.currentRound += 1; cTimer.secondsLeft = 60; cTimer.endMs = Date.now() + 60000; beep(1080, 0.25, 0.24);
         } else if (cTimer.mode === 'amrap') {
           cTimer.phase = 'done'; stopCardioTimer(); beep(1320, 0.45, 0.26); showToast(`AMRAP concluído! ${cTimer.amrapCount} rounds!`); render(); return;
         }
@@ -1585,10 +1939,10 @@
       }
       const big = document.getElementById('cTimerBig');
       if (big) big.textContent = formatMMSS(cTimer.secondsLeft);
-    }, 1000);
+    }, 250);
   }
 
-  // ===== Fight Round Timer Logic (Boxe / Muay Thai / Jiu-Jitsu) =====
+  // ===== Timestamp-Accurate Configurable Fight Timer =====
   function configureFightTimer(artId) {
     stopFightTimer();
     const art = DATA.COMBAT_ARTS[artId] || DATA.COMBAT_ARTS.boxe;
@@ -1598,6 +1952,7 @@
     fightTimer.currentRound = 1;
     fightTimer.phase = 'ready';
     fightTimer.secondsLeft = art.roundSec;
+    fightTimer.warned10 = false;
   }
 
   function stopFightTimer() {
@@ -1609,49 +1964,50 @@
   function toggleFightTimer() {
     if (fightTimer.running) { stopFightTimer(); render(); return; }
     if (fightTimer.phase === 'ready' || fightTimer.phase === 'done') {
+      const rEl = document.getElementById('fCfgRound');
+      const dEl = document.getElementById('fCfgRest');
+      const nEl = document.getElementById('fCfgCount');
+      if (rEl) fightTimer.roundSec = Math.max(30, parseInt(rEl.value, 10) || 180);
+      if (dEl) fightTimer.restSec = Math.max(15, parseInt(dEl.value, 10) || 60);
+      if (nEl) fightTimer.rounds = Math.max(1, parseInt(nEl.value, 10) || 6);
       fightTimer.currentRound = 1;
       fightTimer.phase = 'work';
       fightTimer.secondsLeft = fightTimer.roundSec;
+      fightTimer.warned10 = false;
       beep(920, 0.35, 0.26);
       vibrate([120, 60, 120]);
     }
+    fightTimer.endMs = Date.now() + fightTimer.secondsLeft * 1000;
     fightTimer.running = true;
     render();
     fightTimer.interval = setInterval(() => {
       if (!fightTimer.running) return;
-      fightTimer.secondsLeft -= 1;
-      if (fightTimer.secondsLeft === 10 && fightTimer.phase === 'work') {
+      fightTimer.secondsLeft = Math.max(0, Math.ceil((fightTimer.endMs - Date.now()) / 1000));
+      if (fightTimer.secondsLeft <= 10 && fightTimer.secondsLeft > 0 && fightTimer.phase === 'work' && !fightTimer.warned10) {
+        fightTimer.warned10 = true;
         beep(780, 0.1, 0.2);
         setTimeout(() => beep(780, 0.1, 0.2), 180);
       }
       if (fightTimer.secondsLeft <= 0) {
+        fightTimer.warned10 = false;
         if (fightTimer.phase === 'work') {
           if (fightTimer.currentRound >= fightTimer.rounds) {
-            fightTimer.phase = 'done';
-            stopFightTimer();
-            beep(1180, 0.5, 0.28);
-            vibrate([200, 100, 200]);
-            showToast('Fim dos rounds! Bom treino! 🥊');
-            render();
-            return;
+            fightTimer.phase = 'done'; stopFightTimer(); beep(1180, 0.5, 0.28); vibrate([200, 100, 200]);
+            const rec = ensureDayRecord(getDateKey()); rec.lutas = true; saveState();
+            showToast('Fim dos rounds! Marcado no calendário 🥊'); render(); return;
           }
-          fightTimer.phase = 'rest';
-          fightTimer.secondsLeft = fightTimer.restSec;
-          beep(480, 0.35, 0.22);
-          vibrate(140);
+          fightTimer.phase = 'rest'; fightTimer.secondsLeft = fightTimer.restSec; fightTimer.endMs = Date.now() + fightTimer.restSec * 1000;
+          beep(480, 0.35, 0.22); vibrate(140);
         } else {
-          fightTimer.currentRound += 1;
-          fightTimer.phase = 'work';
-          fightTimer.secondsLeft = fightTimer.roundSec;
-          beep(980, 0.35, 0.26);
-          vibrate([120, 60, 120]);
+          fightTimer.currentRound += 1; fightTimer.phase = 'work'; fightTimer.secondsLeft = fightTimer.roundSec; fightTimer.endMs = Date.now() + fightTimer.roundSec * 1000;
+          beep(980, 0.35, 0.26); vibrate([120, 60, 120]);
         }
         render();
         return;
       }
       const big = document.getElementById('fightTimerBig');
       if (big) big.textContent = formatMMSS(fightTimer.secondsLeft);
-    }, 1000);
+    }, 250);
   }
 
   // ===== Main Render =====
@@ -1679,13 +2035,28 @@
         const k = parseFloat(kmEl.value);
         if (m > 0 && k > 0) {
           const p = m / k;
-          const w = Math.floor(p);
-          const s = Math.round((p - w) * 60);
-          paceEl.textContent = `${w}:${String(s).padStart(2, '0')} min/km`;
+          paceEl.textContent = `${Math.floor(p)}:${String(Math.round((p - Math.floor(p)) * 60)).padStart(2, '0')} min/km`;
         } else paceEl.textContent = '— min/km';
       };
       minEl.addEventListener('input', updatePace);
       kmEl.addEventListener('input', updatePace);
+    }
+
+    const chartSel = document.getElementById('chartExSelect');
+    if (chartSel) {
+      chartSel.addEventListener('change', (e) => {
+        selectedChartExId = e.target.value;
+        render();
+      });
+    }
+
+    const calNote = document.getElementById('calDayNoteInput');
+    if (calNote) {
+      calNote.addEventListener('input', (e) => {
+        const rec = ensureDayRecord(e.target.dataset.date);
+        rec.note = e.target.value;
+        saveState();
+      });
     }
 
     const bindSearch = (id, setter) => {
@@ -1706,7 +2077,7 @@
 
   // ===== Event Delegation =====
   document.getElementById('mainContent').addEventListener('input', (e) => {
-    const input = e.target.closest('.set-input');
+    const input = e.target.closest('.set-input, .bw-select');
     if (!input) return;
     const row = input.closest('.set-row');
     if (!row) return;
@@ -1718,45 +2089,82 @@
     }
   });
 
+  document.getElementById('mainContent').addEventListener('change', (e) => {
+    const sel = e.target.closest('.bw-select');
+    if (!sel) return;
+    const row = sel.closest('.set-row');
+    if (!row) return;
+    const { day, ex, idx } = row.dataset;
+    const sets = ensureSets(day, ex);
+    if (sets[idx]) {
+      sets[idx][sel.dataset.field] = sel.value;
+      saveState();
+      render();
+    }
+  });
+
   document.getElementById('mainContent').addEventListener('click', (e) => {
     const target = e.target.closest('[data-action]');
     if (!target) return;
     const action = target.dataset.action;
 
     if (action === 'select-day') {
-      state.selectedDay = target.dataset.day;
-      expandedExKey = null;
-      saveState();
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      state.selectedDay = target.dataset.day; expandedExKey = null; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (action === 'set-day-mode') {
       const { day, mode } = target.dataset;
-      state.dayModes[day] = mode;
-      state.dayHidden[day] = [];
-      expandedExKey = null;
-      saveState();
+      state.dayModes[day] = mode; state.dayHidden[day] = []; expandedExKey = null; saveState();
       const mObj = DATA.WORKOUT_MODES.find((m) => m.id === mode);
-      showToast(`Modo alterado: ${mObj ? mObj.label : mode}`);
-      render();
+      showToast(`Modo: ${mObj ? mObj.label : mode}`); render();
     } else if (action === 'treino-sub') {
-      treinoSubTab = target.dataset.sub;
-      render();
+      treinoSubTab = target.dataset.sub; render();
     } else if (action === 'toggle-expand') {
       const k = target.dataset.key;
-      expandedExKey = expandedExKey === k ? null : k;
-      render();
+      expandedExKey = expandedExKey === k ? null : k; render();
     } else if (action === 'quick-complete-ex') {
       e.stopPropagation();
       const { day, ex } = target.dataset;
       const sets = ensureSets(day, ex);
       const allDone = sets.every((s) => s.done);
       sets.forEach((s) => { s.done = !allDone; });
-      saveState();
-      vibrate(40);
-      render();
+      if (!allDone) autoMarkTodayWorkout(day, ex);
+      saveState(); vibrate(40); render();
+    } else if (action === 'step-val') {
+      const { day, ex, idx, delta } = target.dataset;
+      const sets = ensureSets(day, ex);
+      const item = sets[Number(idx)];
+      if (item) {
+        const cur = parseFloat(String(item.col1).replace(',', '.')) || 0;
+        const next = Math.max(0, Math.round((cur + Number(delta)) * 10) / 10);
+        item.col1 = String(next);
+        saveState();
+        render();
+      }
+    } else if (action === 'copy-set1') {
+      const { day, ex } = target.dataset;
+      const sets = ensureSets(day, ex);
+      if (sets.length > 1) {
+        const first = sets[0];
+        for (let i = 1; i < sets.length; i++) {
+          sets[i].col1 = first.col1;
+          sets[i].col2 = first.col2;
+        }
+        saveState(); showToast('Série 1 copiada para todas!'); render();
+      }
+    } else if (action === 'quick-save-cardio') {
+      const { day, ex } = target.dataset;
+      const exObj = getExercise(ex);
+      const sets = ensureSets(day, ex);
+      const mins = parseFloat(String(sets[0]?.col1)) || 30;
+      const kmMatch = String(sets[0]?.col2 || '').match(/([\d.,]+)\s*km/i);
+      const km = kmMatch ? parseFloat(kmMatch[1].replace(',', '.')) : 0;
+      let pace = '';
+      if (km > 0) { const p = mins / km; pace = `${Math.floor(p)}:${String(Math.round((p - Math.floor(p)) * 60)).padStart(2, '0')}`; }
+      state.cardioLogs.push({ id: String(Date.now()), date: formatDateBR(todayKey).slice(0, 5), type: exObj ? exObj.name : 'Cardio', minutes: mins, km, pace, zone: 'Z2' });
+      const rec = ensureDayRecord(getDateKey());
+      rec.cardio = true; rec.cardioMin = (rec.cardioMin || 0) + mins; rec.cardioKm = Math.round(((rec.cardioKm || 0) + km) * 10) / 10;
+      saveState(); showToast('Cardio salvo no Histórico e Calendário! 🔥'); render();
     } else if (action === 'open-gif') {
-      e.stopPropagation();
-      openGifModal(target.dataset.ex);
+      e.stopPropagation(); openGifModal(target.dataset.ex);
     } else if (action === 'quick-rest') {
       startRestTimer(Number(target.dataset.sec));
     } else if (action === 'toggle-set') {
@@ -1765,20 +2173,18 @@
       const sets = ensureSets(day, ex);
       const item = sets[Number(idx)];
       item.done = !item.done;
-      saveState();
-      vibrate(35);
       if (item.done) {
+        autoMarkTodayWorkout(day, ex);
         const exObj = getExercise(ex);
-        if (exObj && exObj.defaultRest > 0) startRestTimer(exObj.defaultRest);
+        if (state.timerPrefs.autoRest && exObj && exObj.defaultRest > 0) startRestTimer(exObj.defaultRest);
       }
-      render();
+      saveState(); vibrate(35); render();
     } else if (action === 'add-set') {
       const { day, ex } = target.dataset;
       const sets = ensureSets(day, ex);
       const last = sets[sets.length - 1] || { col1: '', col2: '10' };
       sets.push({ col1: last.col1, col2: last.col2, done: false });
-      saveState();
-      render();
+      saveState(); render();
     } else if (action === 'remove-set') {
       const { day, ex } = target.dataset;
       const sets = ensureSets(day, ex);
@@ -1787,44 +2193,45 @@
       removeExerciseFromDay(target.dataset.day, target.dataset.ex);
     } else if (action === 'reset-day-plan') {
       const day = target.dataset.day;
-      delete state.dayModes[day];
-      delete state.dayHidden[day];
-      delete state.customDayExtras[day];
-      saveState();
-      showToast('Dia restaurado para o padrão híbrido!');
-      render();
+      delete state.dayModes[day]; delete state.dayHidden[day]; delete state.customDayExtras[day];
+      saveState(); showToast('Dia restaurado!'); render();
     } else if (action === 'open-add-machine') {
       openCreateMachineModal();
     } else if (action === 'toggle-machine') {
       const exId = target.dataset.ex;
       state.disabledExercises[exId] = !state.disabledExercises[exId];
-      saveState();
-      showToast(state.disabledExercises[exId] ? 'Máquina desativada da sua academia' : 'Máquina reativada!');
-      render();
+      saveState(); showToast(state.disabledExercises[exId] ? 'Máquina desativada' : 'Máquina ativa!'); render();
     } else if (action === 'del-custom-machine') {
       const exId = target.dataset.ex;
-      delete state.customExercises[exId];
-      delete state.disabledExercises[exId];
-      saveState();
-      showToast('Máquina personalizada removida.');
-      render();
+      delete state.customExercises[exId]; delete state.disabledExercises[exId];
+      saveState(); showToast('Removido.'); render();
     } else if (action === 'go-tab') {
-      activeTab = target.dataset.tab;
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      activeTab = target.dataset.tab; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'go-hub-cal') {
+      activeTab = 'hub'; hubSubTab = 'calendario'; selectedCalDate = todayKey; render();
     } else if (action === 'go-hub-lib') {
       activeTab = 'hub'; hubSubTab = 'biblioteca'; libSubTab = 'gifs'; render();
     } else if (action === 'go-hub-machines') {
       activeTab = 'hub'; hubSubTab = 'maquinas'; render();
     } else if (action === 'hub-sub') {
-      hubSubTab = target.dataset.sub;
-      render();
+      hubSubTab = target.dataset.sub; render();
+    } else if (action === 'cal-prev') {
+      calMonth -= 1; if (calMonth < 0) { calMonth = 11; calYear -= 1; } render();
+    } else if (action === 'cal-next') {
+      calMonth += 1; if (calMonth > 11) { calMonth = 0; calYear += 1; } render();
+    } else if (action === 'cal-today') {
+      const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth(); selectedCalDate = getDateKey(n); render();
+    } else if (action === 'cal-select') {
+      selectedCalDate = target.dataset.date; render();
+    } else if (action === 'cal-toggle') {
+      const rec = ensureDayRecord(target.dataset.date);
+      rec[target.dataset.field] = !rec[target.dataset.field];
+      saveState(); vibrate(25); render();
     } else if (action === 'toggle-yoga') {
       const yId = target.dataset.yoga;
       state.yogaDone[yId] = !state.yogaDone[yId];
-      saveState();
-      vibrate(30);
-      render();
+      if (state.yogaDone[yId]) { const rec = ensureDayRecord(getDateKey()); rec.yoga = true; }
+      saveState(); vibrate(30); render();
     } else if (action === 'play-yoga') {
       openYogaVideo(target.dataset.yoga, false);
     } else if (action === 'play-yoga-drive') {
@@ -1835,20 +2242,25 @@
       e.stopPropagation();
       const cid = target.dataset.clip;
       state.clipsDone[cid] = !state.clipsDone[cid];
-      saveState();
-      vibrate(25);
-      render();
+      if (state.clipsDone[cid]) { const rec = ensureDayRecord(getDateKey()); rec.yoga = true; }
+      saveState(); vibrate(25); render();
     } else if (action === 'clip-filter') {
-      clipFilter = target.dataset.filter;
-      render();
+      clipFilter = target.dataset.filter; render();
     } else if (action === 'lib-sub') {
-      libSubTab = target.dataset.sub;
-      render();
+      libSubTab = target.dataset.sub; render();
     } else if (action === 'lib-filter') {
-      libFilter = target.dataset.filter;
-      render();
+      libFilter = target.dataset.filter; render();
     } else if (action === 'ctimer-mode') {
       configureCardioMode(target.dataset.mode);
+    } else if (action === 'ctimer-preset') {
+      stopCardioTimer();
+      cTimer.mode = 'hiit';
+      cTimer.workSec = Number(target.dataset.w) || 40;
+      cTimer.restSec = Number(target.dataset.r) || 20;
+      cTimer.rounds = Number(target.dataset.n) || 10;
+      cTimer.phase = 'ready'; cTimer.currentRound = 1; cTimer.secondsLeft = cTimer.workSec;
+      showToast(`Preset ${cTimer.workSec}s/${cTimer.restSec}s ×${cTimer.rounds} carregado!`);
+      render();
     } else if (action === 'ctimer-toggle') {
       toggleCardioTimer();
     } else if (action === 'ctimer-reset') {
@@ -1864,71 +2276,67 @@
       let pace = '';
       if (km > 0) { const p = minutes / km; pace = `${Math.floor(p)}:${String(Math.round((p - Math.floor(p)) * 60)).padStart(2, '0')}`; }
       state.cardioLogs.push({ id: String(Date.now()), date: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), type, minutes, km, pace, zone });
-      saveState(); showToast('Cardio salvo! 🔥'); render();
+      const rec = ensureDayRecord(getDateKey());
+      rec.cardio = true; rec.cardioMin = (rec.cardioMin || 0) + minutes; rec.cardioKm = Math.round(((rec.cardioKm || 0) + km) * 10) / 10;
+      saveState(); showToast('Cardio salvo & marcado no Calendário! 🔥'); render();
     } else if (action === 'del-cardio-log') {
-      state.cardioLogs = state.cardioLogs.filter((l) => l.id !== target.dataset.id);
-      saveState(); render();
+      state.cardioLogs = state.cardioLogs.filter((l) => l.id !== target.dataset.id); saveState(); render();
     } else if (action === 'select-combat-art') {
-      combatArt = target.dataset.art;
-      configureFightTimer(combatArt);
-      render();
+      combatArt = target.dataset.art; configureFightTimer(combatArt); render();
     } else if (action === 'ftimer-toggle') {
       toggleFightTimer();
     } else if (action === 'ftimer-reset') {
-      configureFightTimer(combatArt);
-      render();
+      configureFightTimer(combatArt); render();
     } else if (action === 'save-combat-log') {
       const minutes = parseInt(document.getElementById('combatMin').value, 10) || 45;
       const rounds = parseInt(document.getElementById('combatRounds').value, 10) || 5;
       const notes = document.getElementById('combatNotes').value.trim();
       const art = DATA.COMBAT_ARTS[combatArt];
-      state.combatLogs.push({
-        id: String(Date.now()),
-        date: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-        art: art ? `${art.icon} ${art.name}` : combatArt,
-        minutes,
-        rounds,
-        notes
-      });
-      saveState();
-      showToast('Treino de luta registrado! 🥊');
-      render();
+      state.combatLogs.push({ id: String(Date.now()), date: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), art: art ? `${art.icon} ${art.name}` : combatArt, minutes, rounds, notes });
+      const rec = ensureDayRecord(getDateKey()); rec.lutas = true;
+      saveState(); showToast('Luta salva & marcada no Calendário! 🥊'); render();
     } else if (action === 'del-combat-log') {
-      state.combatLogs = state.combatLogs.filter((l) => l.id !== target.dataset.id);
-      saveState(); render();
+      state.combatLogs = state.combatLogs.filter((l) => l.id !== target.dataset.id); saveState(); render();
     } else if (action === 'diet-sub') {
       dietSubTab = target.dataset.sub; render();
     } else if (action === 'set-diet-goal') {
       state.dietGoal = target.dataset.goal; saveState(); render();
     } else if (action === 'toggle-meal') {
       const mId = target.dataset.meal;
-      state.mealsDone[mId] = !state.mealsDone[mId]; saveState(); vibrate(25); render();
+      state.mealsDone[mId] = !state.mealsDone[mId];
+      if (state.mealsDone[mId]) { const rec = ensureDayRecord(getDateKey()); rec.dieta = true; }
+      saveState(); vibrate(25); render();
     } else if (action === 'add-water') {
       const ml = Number(target.dataset.ml) || 250;
-      state.waterMl += ml; saveState(); showToast(`+${ml}ml 💧`); render();
+      state.waterMl += ml;
+      if (state.waterMl >= 2000) { const rec = ensureDayRecord(getDateKey()); rec.dieta = true; }
+      saveState(); showToast(`+${ml}ml 💧`); render();
     } else if (action === 'reset-day-diet') {
-      state.mealsDone = {}; state.waterMl = 0; saveState(); showToast('Dieta do dia zerada.'); render();
+      state.mealsDone = {}; state.waterMl = 0; saveState(); showToast('Dieta zerada.'); render();
     } else if (action === 'grocery-filter') {
       groceryFilter = target.dataset.filter; render();
     } else if (action === 'toggle-grocery') {
-      const gId = target.dataset.gid;
-      state.groceryChecked[gId] = !state.groceryChecked[gId]; saveState(); vibrate(20); render();
+      const gId = target.dataset.gid; state.groceryChecked[gId] = !state.groceryChecked[gId]; saveState(); vibrate(20); render();
     } else if (action === 'add-custom-grocery') {
       const inp = document.getElementById('newGroceryInput');
       const name = inp ? inp.value.trim() : '';
       if (!name) { showToast('Digite o alimento.'); return; }
-      state.customGroceries.push({ id: `cg_${Date.now()}`, name });
-      saveState(); showToast(`"${name}" adicionado!`); render();
+      state.customGroceries.push({ id: `cg_${Date.now()}`, name }); saveState(); showToast(`"${name}" adicionado!`); render();
     } else if (action === 'del-custom-grocery') {
       e.stopPropagation();
-      const gId = target.dataset.gid;
-      state.customGroceries = state.customGroceries.filter((g) => g.id !== gId);
-      delete state.groceryChecked[gId]; saveState(); render();
+      const gId = target.dataset.gid; state.customGroceries = state.customGroceries.filter((g) => g.id !== gId); delete state.groceryChecked[gId]; saveState(); render();
     } else if (action === 'clear-grocery-checks') {
       state.groceryChecked = {}; saveState(); showToast('Checklist limpa!'); render();
     } else if (action === 'set-week') {
-      state.currentWeek = Number(target.dataset.week) || 1;
-      saveState(); showToast(`Semana ${state.currentWeek}/8`); render();
+      state.currentWeek = Number(target.dataset.week) || 1; saveState(); showToast(`Semana ${state.currentWeek}/8`); render();
+    } else if (action === 'toggle-pref') {
+      const p = target.dataset.pref;
+      state.timerPrefs[p] = !state.timerPrefs[p]; saveState(); render();
+    } else if (action === 'cycle-load-step') {
+      const steps = [1, 2, 2.5, 5];
+      const idx = steps.indexOf(state.timerPrefs.loadStep);
+      state.timerPrefs.loadStep = steps[(idx + 1) % steps.length];
+      saveState(); showToast(`Passo de carga: ±${state.timerPrefs.loadStep} kg`); render();
     } else if (action === 'save-weight') {
       const inp = document.getElementById('bodyWeightInput');
       const kg = parseFloat(String(inp.value).replace(',', '.'));
@@ -1939,29 +2347,27 @@
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = `hybridfit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-      URL.revokeObjectURL(url); showToast('Backup baixado!');
+      a.href = url; a.download = `hybridfit-backup-${getDateKey()}.json`; a.click();
+      URL.revokeObjectURL(url); showToast('Backup JSON baixado!');
     } else if (action === 'import-backup') {
       document.getElementById('backupImportInput').click();
     } else if (action === 'new-week') {
-      if (!confirm('Zerar checks da semana mantendo suas cargas e histórico?')) return;
+      if (!confirm('Zerar os checks desta semana mantendo todo seu histórico do Calendário, PRs e cargas?')) return;
       Object.values(state.setsData).forEach((arr) => arr.forEach((s) => { s.done = false; }));
       state.yogaDone = {}; state.clipsDone = {};
-      saveState(); showToast('Nova semana pronta!'); render();
+      saveState(); showToast('Nova semana iniciada! Histórico preservado.'); render();
     }
   });
 
   // Bottom Navigation
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeTab = btn.dataset.tab;
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+    btn.addEventListener('click', () => { activeTab = btn.dataset.tab; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   });
 
   // Topbar controls
   document.getElementById('btnSessionTimer').addEventListener('click', toggleSessionClock);
+  document.getElementById('btnSessionTimer').addEventListener('dblclick', resetSessionClock);
+
   function applyTheme() {
     const isLight = state.theme === 'light';
     document.body.classList.toggle('light', isLight);
@@ -1970,21 +2376,27 @@
   }
   applyTheme();
   document.getElementById('btnThemeToggle').addEventListener('click', () => {
-    state.theme = state.theme === 'light' ? 'dark' : 'light';
-    saveState(); applyTheme();
+    state.theme = state.theme === 'light' ? 'dark' : 'light'; saveState(); applyTheme();
   });
 
-  // Rest dock controls
+  // Rest dock controls + presets
   document.querySelectorAll('[data-rest-delta]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      restRemaining = Math.max(0, restRemaining + Number(btn.dataset.restDelta));
+      const delta = Number(btn.dataset.restDelta);
+      restRemaining = Math.max(0, restRemaining + delta);
+      if (restRunning) restEndMs = Date.now() + restRemaining * 1000;
       if (restRemaining > restTotal) restTotal = restRemaining;
       updateRestDockUI();
     });
   });
+  document.querySelectorAll('[data-rest-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => startRestTimer(Number(btn.dataset.restPreset)));
+  });
   document.getElementById('btnRestToggle').addEventListener('click', () => {
     if (restRemaining === 0) { startRestTimer(restTotal); return; }
-    restRunning = !restRunning; updateRestDockUI();
+    restRunning = !restRunning;
+    if (restRunning) restEndMs = Date.now() + restRemaining * 1000;
+    updateRestDockUI();
   });
   document.getElementById('btnRestClose').addEventListener('click', () => {
     restRunning = false; clearInterval(restInterval); document.getElementById('restDock').classList.add('hidden');
@@ -2028,7 +2440,7 @@
     reader.onload = () => {
       try {
         state = { ...state, ...JSON.parse(reader.result) };
-        saveState(); showToast('Backup importado!'); render();
+        saveState(); showToast('Backup importado com sucesso!'); render();
       } catch (_) { showToast('Arquivo JSON inválido.'); }
     };
     reader.readAsText(file);
@@ -2048,9 +2460,7 @@
   });
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
+    window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
   }
 
   render();

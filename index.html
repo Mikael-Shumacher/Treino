@@ -37,7 +37,7 @@
     <!-- Main Scrollable Viewport -->
     <main id="mainContent" class="main-content" role="main"></main>
 
-    <!-- Floating Rest Timer Dock -->
+    <!-- Floating Rest Timer Dock (Timestamp-accurate & Configurable!) -->
     <div id="restDock" class="rest-dock hidden" aria-live="polite">
       <div class="rest-dock-progress" id="restDockBar"></div>
       <div class="rest-dock-inner">
@@ -51,6 +51,14 @@
           <button class="dock-btn primary" id="btnRestToggle">Pausar</button>
           <button class="dock-btn close" id="btnRestClose" aria-label="Fechar descanso">✕</button>
         </div>
+      </div>
+      <div class="rest-presets-row">
+        <button class="preset-mini" data-rest-preset="30">30s</button>
+        <button class="preset-mini" data-rest-preset="45">45s</button>
+        <button class="preset-mini" data-rest-preset="60">60s</button>
+        <button class="preset-mini" data-rest-preset="90">90s</button>
+        <button class="preset-mini" data-rest-preset="120">2m</button>
+        <button class="preset-mini" data-rest-preset="180">3m</button>
       </div>
     </div>
 
