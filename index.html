@@ -155,6 +155,42 @@
     </div>
   </div>
 
+  <!-- 60 FPS Biomechanical Combat Animation Studio Modal -->
+  <div id="combatAnimModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="combatAnimTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="combatAnimBadge" class="badge badge-lutas">60 FPS • Biomecânica</span>
+          <h2 id="combatAnimTitle" class="modal-title">Técnica de Luta</h2>
+          <p id="combatAnimSub" class="modal-sub"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseCombatModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="combat-canvas-wrap modal-canvas-wrap">
+        <canvas id="combatModalCanvas" class="combat-canvas"></canvas>
+      </div>
+      <div class="modal-body-stack">
+        <input type="range" id="combatScrub" class="combat-scrub" min="0" max="1000" value="0" aria-label="Linha do tempo da animação" />
+        <div class="studio-controls">
+          <button class="btn btn-lutas btn-sm" id="btnCombatPlayPause">⏸ Pausar</button>
+          <div class="speed-group">
+            <button class="speed-pill" data-combat-speed="0.45">0.5×</button>
+            <button class="speed-pill active" data-combat-speed="1">1×</button>
+            <button class="speed-pill" data-combat-speed="1.4">1.4×</button>
+          </div>
+          <button class="speed-pill active" id="btnCombatVectors" title="Mostrar/ocultar vetores de força">⚡ Vetores</button>
+        </div>
+        <div class="phase-pills" id="combatPhasePills"></div>
+        <div class="ex-meta" id="combatAnimMuscles" style="color:var(--accent)"></div>
+        <ul class="combat-cues-list" id="combatAnimCues"></ul>
+        <div class="modal-actions">
+          <a id="combatAnimYtBtn" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">▶ Ver Aula Real no YouTube ↗</a>
+          <button class="btn btn-sm" id="btnCombatNextAnim">Próxima Técnica →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden file inputs -->
   <input type="file" id="yogaFileInput" accept="video/*" class="hidden" />
   <input type="file" id="backupImportInput" accept="application/json" class="hidden" />
@@ -163,6 +199,7 @@
   <div id="toast" class="toast hidden" role="status"></div>
 
   <script src="./js/data.js"></script>
+  <script src="./js/combat-animator.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

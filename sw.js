@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hybridfit-shell-v10';
-const MEDIA_CACHE = 'hybridfit-media-v10';
+const CACHE_NAME = 'hybridfit-shell-v11';
+const MEDIA_CACHE = 'hybridfit-media-v11';
 
 const SHELL_ASSETS = [
   './',
@@ -7,6 +7,7 @@ const SHELL_ASSETS = [
   './manifest.json',
   './css/styles.css',
   './js/data.js',
+  './js/combat-animator.js',
   './js/app.js',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',

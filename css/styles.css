@@ -1662,3 +1662,175 @@ body.light .btn-danger { color: #b91c1c; }
 }
 .macro-mini-bar .progress-meta { font-size: 11px; }
 .macro-mini-bar .progress-track { height: 6px; }
+
+/* 60 FPS Biomechanical Combat Animation Studio */
+.combat-studio-card {
+  background: linear-gradient(180deg, rgba(15, 29, 52, 0.96), rgba(9, 19, 36, 0.98));
+  border: 1px solid rgba(244, 63, 94, 0.32);
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.combat-canvas-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: #060c18;
+  position: relative;
+}
+
+.combat-canvas-wrap.modal-canvas-wrap {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.combat-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.studio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.speed-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.speed-pill {
+  background: var(--row-bg);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.speed-pill.active {
+  background: var(--lutas-dim);
+  color: #fda4af;
+  border-color: var(--lutas);
+}
+body.light .speed-pill.active { color: #be123c; }
+
+.combat-scrub {
+  width: 100%;
+  accent-color: var(--lutas);
+  cursor: pointer;
+}
+
+.phase-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.phase-pill {
+  background: var(--row-bg);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.phase-pill.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.anim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.anim-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.anim-card.active {
+  border-color: var(--lutas);
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+}
+.anim-card:active { transform: scale(0.98); }
+
+.anim-card-stage {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #060c18;
+  position: relative;
+}
+
+.anim-card-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.anim-fps-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(7, 17, 31, 0.84);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.anim-card-body {
+  padding: 8px 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.anim-card-title {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.anim-card-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.combat-cues-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--row-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.combat-cues-list li { line-height: 1.4; }

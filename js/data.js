@@ -1582,6 +1582,7 @@ window.HYBRID_DATA = {
         { id: 'bjj_t8', name: 'Defesas básicas: Armlock, Triângulo e Guilhotina' }
       ],
       videos: [
+        { title: '📘 Livro Gracie Jiu-Jitsu (Helio Gracie — Seu Drive)', channel: 'PDF Completo (317 pág.)', url: 'https://drive.google.com/file/d/1cn92yRy86HilxTRsB4Co8dDgNyFsIwvr/view' },
         { title: 'Drills Solo de Jiu-Jitsu (Fuga de Quadril, Upa e Levantada)', channel: 'Solo em Casa', url: 'https://www.youtube.com/results?search_query=drills+solo+jiu+jitsu+fuga+de+quadril+levantada+tecnica' },
         { title: '3 Raspagens Essenciais da Guarda Fechada', channel: 'Guarda', url: 'https://www.youtube.com/results?search_query=raspagens+guarda+fechada+jiu+jitsu+basico' },
         { title: 'Passagens de Guarda Fundamentais (Toreando & Pressão)', channel: 'Passagem', url: 'https://www.youtube.com/results?search_query=passagem+de+guarda+basica+jiu+jitsu+toreando' },

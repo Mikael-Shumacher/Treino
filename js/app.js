@@ -223,6 +223,20 @@
   let activeVideoMode = 'local';
   let deferredInstallPrompt = null;
 
+  // 60 FPS Biomechanical Combat Animator State
+  const COMBAT_ANIM = window.COMBAT_ANIMATOR || null;
+  const selectedCombatAnimByArt = {
+    boxe: 'anim_boxe_jab_direto',
+    muaythai: 'anim_mt_lowkick',
+    jiujitsu: 'anim_bjj_upa'
+  };
+  let inlineCombatPlayer = null;
+  let inlineCombatSpeed = 1;
+  let inlineCombatVectors = true;
+  let modalCombatPlayer = null;
+  let activeModalAnimId = null;
+  let modalCombatVectors = true;
+
   // Timestamp-accurate Session Stopwatch
   let sessionRunning = false;
   let sessionAccumMs = 0;
@@ -1103,6 +1117,51 @@
 
     if (lutasSubTab === 'treino') {
       const doneRounds = art.roundsPlan.filter((r) => state.combatRoundsDone[r.id]).length;
+      const artAnims = (COMBAT_ANIM && COMBAT_ANIM.ANIMATIONS_BY_ART[art.id]) || [];
+      const curAnimId = selectedCombatAnimByArt[art.id] || (artAnims[0] && artAnims[0].id);
+      const curAnim = COMBAT_ANIM && COMBAT_ANIM.ANIMATIONS_BY_ID[curAnimId];
+
+      const studioHtml = curAnim ? `
+        <section class="combat-studio-card">
+          <div class="panel-title">
+            <span>🎬 ${escapeHtml(curAnim.title)}</span>
+            <span class="badge badge-lutas">60 FPS • ${escapeHtml(curAnim.difficulty)}</span>
+          </div>
+          <div class="combat-canvas-wrap">
+            <canvas id="inlineCombatCanvas" class="combat-canvas"></canvas>
+          </div>
+          <div class="studio-controls">
+            <button class="btn btn-lutas btn-sm" data-action="inline-anim-toggle" id="btnInlineAnimToggle">⏸ Pausar</button>
+            <div class="speed-group">
+              <button class="speed-pill ${inlineCombatSpeed === 0.45 ? 'active' : ''}" data-action="inline-anim-speed" data-spd="0.45">0.5×</button>
+              <button class="speed-pill ${inlineCombatSpeed === 1 ? 'active' : ''}" data-action="inline-anim-speed" data-spd="1">1×</button>
+              <button class="speed-pill ${inlineCombatSpeed === 1.4 ? 'active' : ''}" data-action="inline-anim-speed" data-spd="1.4">1.4×</button>
+            </div>
+            <button class="speed-pill ${inlineCombatVectors ? 'active' : ''}" data-action="inline-anim-vectors">⚡ Vetores</button>
+            <button class="btn btn-sm" data-action="open-combat-anim" data-anim="${curAnim.id}">⛶ Detalhes</button>
+          </div>
+          <div class="ex-meta" style="color:var(--accent)">💪 ${escapeHtml(curAnim.muscles)}</div>
+        </section>
+
+        <section class="block-section">
+          <div class="block-header">
+            <h2 class="block-title lutas"><span class="accent-bar"></span>⚡ Animações Reais em Código — ${art.name} (${artAnims.length})</h2>
+          </div>
+          <div class="anim-grid">
+            ${artAnims.map((a) => `
+              <div class="anim-card ${a.id === curAnim.id ? 'active' : ''}" data-action="open-combat-anim" data-anim="${a.id}">
+                <div class="anim-card-stage">
+                  <canvas class="anim-card-canvas" data-anim-thumb="${a.id}"></canvas>
+                  <span class="anim-fps-tag">▶ 60 FPS</span>
+                </div>
+                <div class="anim-card-body">
+                  <div class="anim-card-title">${escapeHtml(a.title)}</div>
+                  <div class="anim-card-sub">${escapeHtml(a.subtitle)}</div>
+                </div>
+              </div>`).join('')}
+          </div>
+        </section>` : '';
+
       const drillCards = (art.drills || []).map((id) => {
         const ex = getExercise(id);
         if (!ex) return '';
@@ -1120,6 +1179,8 @@
       const clips = (art.clipIds || []).map((cid) => DATA.VIDEO_CLIPS && DATA.VIDEO_CLIPS[cid]).filter(Boolean);
 
       bodyHtml = `
+        ${studioHtml}
+
         <section class="panel">
           <div class="panel-title">
             <span>${art.icon} Sessão Completa — ${art.name}</span>
@@ -1145,7 +1206,7 @@
         </section>
 
         <section class="block-section">
-          <div class="block-header"><h2 class="block-title lutas"><span class="accent-bar"></span>🎬 Drills com GIFs Offline (toque p/ ampliar)</h2></div>
+          <div class="block-header"><h2 class="block-title"><span class="accent-bar"></span>🎞️ GIFs Complementares (${art.name})</h2></div>
           <div class="lib-grid">${drillCards}</div>
         </section>
 
@@ -1767,8 +1828,92 @@
     }, 250);
   }
 
+  // ===== Combat 60 FPS Animator Studio Lifecycle =====
+  function unmountInlineCombatPlayer() {
+    if (inlineCombatPlayer) {
+      inlineCombatPlayer.destroy();
+      inlineCombatPlayer = null;
+    }
+  }
+
+  function mountCombatVisuals() {
+    if (!COMBAT_ANIM) return;
+    document.querySelectorAll('canvas[data-anim-thumb]').forEach((cv) => {
+      COMBAT_ANIM.renderThumbnail(cv, cv.dataset.animThumb);
+    });
+    const inlineCanvas = document.getElementById('inlineCombatCanvas');
+    if (inlineCanvas) {
+      const artAnims = COMBAT_ANIM.ANIMATIONS_BY_ART[combatArt] || [];
+      const curId = selectedCombatAnimByArt[combatArt] || (artAnims[0] && artAnims[0].id);
+      if (curId) {
+        inlineCombatPlayer = new COMBAT_ANIM.StudioPlayer(inlineCanvas, {
+          speed: inlineCombatSpeed,
+          showOverlay: inlineCombatVectors
+        });
+        inlineCombatPlayer.load(curId, true);
+      }
+    }
+  }
+
+  function openCombatAnimModal(animId) {
+    if (!COMBAT_ANIM) return;
+    const anim = COMBAT_ANIM.ANIMATIONS_BY_ID[animId];
+    if (!anim) return;
+    activeModalAnimId = animId;
+    selectedCombatAnimByArt[anim.art] = animId;
+    if (inlineCombatPlayer) inlineCombatPlayer.pause();
+
+    const artNames = { boxe: '🥊 Boxe • 60 FPS', muaythai: '🦵 Muay Thai • 60 FPS', jiujitsu: '🥋 Jiu-Jitsu • 60 FPS' };
+    document.getElementById('combatAnimBadge').textContent = `${artNames[anim.art] || '60 FPS'} • ${anim.difficulty}`;
+    document.getElementById('combatAnimTitle').textContent = anim.title;
+    document.getElementById('combatAnimSub').textContent = anim.subtitle;
+    document.getElementById('combatAnimMuscles').textContent = `💪 Cadeia ativa: ${anim.muscles}`;
+    document.getElementById('combatAnimCues').innerHTML = (anim.cues || []).map((c) => `<li>${escapeHtml(c)}</li>`).join('');
+    document.getElementById('combatAnimYtBtn').href = `https://www.youtube.com/results?search_query=${encodeURIComponent(anim.ytQuery || anim.title)}`;
+
+    const phasesWrap = document.getElementById('combatPhasePills');
+    phasesWrap.innerHTML = (anim.phases || []).map((p, idx) => `<button class="phase-pill ${idx === 0 ? 'active' : ''}" data-phase-t="${p.t}">${escapeHtml(p.label)}</button>`).join('');
+    phasesWrap.querySelectorAll('.phase-pill').forEach((btn) => {
+      btn.onclick = () => {
+        if (!modalCombatPlayer) return;
+        modalCombatPlayer.pause();
+        modalCombatPlayer.seek(Number(btn.dataset.phaseT) + 0.02);
+        document.getElementById('btnCombatPlayPause').textContent = '▶ Reproduzir';
+      };
+    });
+
+    document.getElementById('combatAnimModal').classList.remove('hidden');
+
+    if (modalCombatPlayer) modalCombatPlayer.destroy();
+    const scrub = document.getElementById('combatScrub');
+    const canvas = document.getElementById('combatModalCanvas');
+    modalCombatPlayer = new COMBAT_ANIM.StudioPlayer(canvas, {
+      speed: 1,
+      showOverlay: modalCombatVectors,
+      onFrame: (prog, activePhase) => {
+        if (scrub && document.activeElement !== scrub) scrub.value = String(Math.round(prog * 1000));
+        if (activePhase) {
+          phasesWrap.querySelectorAll('.phase-pill').forEach((b) => {
+            b.classList.toggle('active', Number(b.dataset.phaseT) === activePhase.t);
+          });
+        }
+      }
+    });
+    modalCombatPlayer.load(animId, true);
+    document.getElementById('btnCombatPlayPause').textContent = '⏸ Pausar';
+    document.querySelectorAll('[data-combat-speed]').forEach((b) => b.classList.toggle('active', Number(b.dataset.combatSpeed) === 1));
+    document.getElementById('btnCombatVectors').classList.toggle('active', modalCombatVectors);
+  }
+
+  function closeCombatAnimModal() {
+    if (modalCombatPlayer) { modalCombatPlayer.destroy(); modalCombatPlayer = null; }
+    document.getElementById('combatAnimModal').classList.add('hidden');
+    if (activeTab === 'lutas' && lutasSubTab === 'treino') render();
+  }
+
   // ===== Main Render & Event Delegation =====
   function render() {
+    unmountInlineCombatPlayer();
     const main = document.getElementById('mainContent');
     if (activeTab === 'treino') main.innerHTML = renderTreinoView();
     else if (activeTab === 'cardio') main.innerHTML = renderCardioView();
@@ -1778,6 +1923,9 @@
 
     document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === activeTab));
     bindDynamicInputs();
+    if (activeTab === 'lutas' && lutasSubTab === 'treino') {
+      requestAnimationFrame(mountCombatVisuals);
+    }
   }
 
   function bindDynamicInputs() {
@@ -1933,6 +2081,22 @@
     } else if (action === 'del-cardio-log') { state.cardioLogs = state.cardioLogs.filter((l) => l.id !== target.dataset.id); saveState(); render(); }
     else if (action === 'select-combat-art') { combatArt = target.dataset.art; configureFightTimer(combatArt); render(); }
     else if (action === 'lutas-sub') { lutasSubTab = target.dataset.sub; render(); }
+    else if (action === 'open-combat-anim') { openCombatAnimModal(target.dataset.anim); }
+    else if (action === 'inline-anim-toggle') {
+      if (inlineCombatPlayer) {
+        const playing = inlineCombatPlayer.toggle();
+        const b = document.getElementById('btnInlineAnimToggle');
+        if (b) b.textContent = playing ? '⏸ Pausar' : '▶ Reproduzir';
+      }
+    } else if (action === 'inline-anim-speed') {
+      inlineCombatSpeed = Number(target.dataset.spd) || 1;
+      if (inlineCombatPlayer) inlineCombatPlayer.setSpeed(inlineCombatSpeed);
+      document.querySelectorAll('[data-action="inline-anim-speed"]').forEach((b) => b.classList.toggle('active', Number(b.dataset.spd) === inlineCombatSpeed));
+    } else if (action === 'inline-anim-vectors') {
+      inlineCombatVectors = !inlineCombatVectors;
+      if (inlineCombatPlayer) inlineCombatPlayer.setOverlay(inlineCombatVectors);
+      target.classList.toggle('active', inlineCombatVectors);
+    }
     else if (action === 'toggle-combat-round') {
       const rid = target.dataset.rid; state.combatRoundsDone[rid] = !state.combatRoundsDone[rid];
       if (state.combatRoundsDone[rid]) ensureDayRecord(getDateKey()).lutas = true;
@@ -2053,6 +2217,39 @@
   document.getElementById('videoModal').addEventListener('click', (e) => { if (e.target.id === 'videoModal') closeVideoModal(); });
   document.getElementById('btnCloseMachineModal').addEventListener('click', closeMachineModal);
   document.getElementById('machineModal').addEventListener('click', (e) => { if (e.target.id === 'machineModal') closeMachineModal(); });
+
+  // 60 FPS Combat Animation Studio Modal Controls
+  document.getElementById('btnCloseCombatModal').addEventListener('click', closeCombatAnimModal);
+  document.getElementById('combatAnimModal').addEventListener('click', (e) => { if (e.target.id === 'combatAnimModal') closeCombatAnimModal(); });
+  document.getElementById('btnCombatPlayPause').addEventListener('click', () => {
+    if (!modalCombatPlayer) return;
+    const playing = modalCombatPlayer.toggle();
+    document.getElementById('btnCombatPlayPause').textContent = playing ? '⏸ Pausar' : '▶ Reproduzir';
+  });
+  document.querySelectorAll('[data-combat-speed]').forEach((btn) => btn.addEventListener('click', () => {
+    const spd = Number(btn.dataset.combatSpeed) || 1;
+    if (modalCombatPlayer) modalCombatPlayer.setSpeed(spd);
+    document.querySelectorAll('[data-combat-speed]').forEach((b) => b.classList.toggle('active', b === btn));
+  }));
+  document.getElementById('btnCombatVectors').addEventListener('click', (e) => {
+    modalCombatVectors = !modalCombatVectors;
+    if (modalCombatPlayer) modalCombatPlayer.setOverlay(modalCombatVectors);
+    e.currentTarget.classList.toggle('active', modalCombatVectors);
+  });
+  document.getElementById('combatScrub').addEventListener('input', (e) => {
+    if (!modalCombatPlayer) return;
+    modalCombatPlayer.pause();
+    modalCombatPlayer.seek(Number(e.target.value) / 1000);
+    document.getElementById('btnCombatPlayPause').textContent = '▶ Reproduzir';
+  });
+  document.getElementById('btnCombatNextAnim').addEventListener('click', () => {
+    if (!COMBAT_ANIM || !activeModalAnimId) return;
+    const cur = COMBAT_ANIM.ANIMATIONS_BY_ID[activeModalAnimId];
+    const list = (cur && COMBAT_ANIM.ANIMATIONS_BY_ART[cur.art]) || COMBAT_ANIM.ANIMATIONS_LIST;
+    const idx = list.findIndex((a) => a.id === activeModalAnimId);
+    const next = list[(idx + 1) % list.length];
+    if (next) openCombatAnimModal(next.id);
+  });
 
   document.getElementById('btnPickFallbackVideo').addEventListener('click', () => { if (pendingYogaForVideo) openYogaVideoPicker(pendingYogaForVideo.id); });
   document.getElementById('btnSwitchVideoSource').addEventListener('click', () => {
