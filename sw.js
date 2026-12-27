@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hybridfit-shell-v6';
-const MEDIA_CACHE = 'hybridfit-media-v6';
+const CACHE_NAME = 'hybridfit-shell-v7';
+const MEDIA_CACHE = 'hybridfit-media-v7';
 
 const SHELL_ASSETS = [
   './',
@@ -40,8 +40,8 @@ self.addEventListener('fetch', (event) => {
   // Never intercept MP4 video streams (keep native HTTP 206 byte-range seeking)
   if (url.pathname.includes('/yoga-video/') || url.pathname.endsWith('.mp4')) return;
 
-  // Cache-first for exercise GIFs (populated on demand to keep install fast)
-  if (url.pathname.includes('/assets/gifs/')) {
+  // Cache-first for thumbnails and exercise GIFs
+  if (url.pathname.includes('/assets/gifs/') || url.pathname.includes('/assets/thumbs/')) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);

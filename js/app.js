@@ -84,6 +84,10 @@
   function getExercise(id) {
     return state.customExercises[id] || DATA.EXERCISES[id] || null;
   }
+  function getThumbUrl(gifUrl) {
+    if (!gifUrl) return '';
+    return gifUrl.replace('./assets/gifs/', './assets/thumbs/').replace(/\.gif$/i, '.jpg');
+  }
 
   // UI transient state
   let activeTab = 'treino'; // treino | cardio | lutas | dieta | hub
@@ -322,14 +326,36 @@
 
     document.getElementById('modalExTitle').textContent = ex.name;
     document.getElementById('modalExMuscle').textContent = ex.muscle;
-    const stage = document.querySelector('.modal-gif-stage');
+    const stage = document.getElementById('modalGifStage');
+    const loadingPill = document.getElementById('gifLoadingPill');
+    const img = document.getElementById('modalExGif');
     if (ex.gif) {
+      const thumb = getThumbUrl(ex.gif);
       stage.classList.remove('hidden');
-      const img = document.getElementById('modalExGif');
-      img.src = ex.gif;
+      stage.style.backgroundImage = thumb ? `url("${thumb}")` : 'none';
+      loadingPill.classList.remove('hidden');
+      img.style.opacity = '0.01';
+      img.onload = () => {
+        img.style.opacity = '1';
+        loadingPill.classList.add('hidden');
+      };
+      img.onerror = () => {
+        if (thumb && img.src.indexOf('/thumbs/') === -1) {
+          img.src = thumb;
+        }
+        img.style.opacity = '1';
+        loadingPill.classList.add('hidden');
+      };
       img.alt = ex.name;
+      img.src = ex.gif;
+      if (img.complete && img.naturalWidth > 0) {
+        img.style.opacity = '1';
+        loadingPill.classList.add('hidden');
+      }
     } else {
       stage.classList.add('hidden');
+      stage.style.backgroundImage = 'none';
+      loadingPill.classList.add('hidden');
     }
     document.getElementById('modalExCues').textContent = ex.cues || 'Mantenha técnica limpa e controle do movimento.';
 
@@ -488,9 +514,11 @@
     const player = document.getElementById('yogaVideoPlayer');
     const iframe = document.getElementById('driveVideoIframe');
     const lbl = document.getElementById('videoSourceLabel');
+    const loadingPill = document.getElementById('videoLoadingPill');
     const switchBtn = document.getElementById('btnSwitchVideoSource');
     const openDriveBtn = document.getElementById('btnOpenInDrive');
     const pickBtn = document.getElementById('btnPickFallbackVideo');
+    const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
     activeVideoDriveId = driveId || null;
     activeVideoMode = mode;
@@ -498,36 +526,54 @@
     if (driveId) {
       openDriveBtn.href = `https://drive.google.com/file/d/${driveId}/view`;
       openDriveBtn.classList.remove('hidden');
-      switchBtn.classList.remove('hidden');
     } else {
       openDriveBtn.classList.add('hidden');
+    }
+
+    // Only show Local<->Drive switch if either it's an embedded clip OR we're on localhost
+    const canSwitchLocal = shouldLoop || isLocalHost;
+    if (driveId && canSwitchLocal) {
+      switchBtn.classList.remove('hidden');
+    } else {
       switchBtn.classList.add('hidden');
     }
 
     if (mode === 'drive' && driveId) {
       player.pause();
       player.classList.add('hidden');
+      loadingPill.classList.add('hidden');
       iframe.src = `https://drive.google.com/file/d/${driveId}/preview`;
       iframe.classList.remove('hidden');
-      lbl.textContent = '☁️ Player Nuvem Google Drive (funciona no celular/APK)';
-      switchBtn.textContent = '⚡ Player Local';
-      pickBtn.classList.add('hidden');
+      lbl.textContent = '☁️ Se pedir login acima, toque em "Abrir no Google Drive"';
+      switchBtn.textContent = '⚡ Player MP4';
+      pickBtn.classList.toggle('hidden', !isLocalHost);
     } else {
       iframe.src = '';
       iframe.classList.add('hidden');
       player.classList.remove('hidden');
       player.loop = !!shouldLoop;
-      player.src = localSrc;
-      lbl.textContent = shouldLoop ? '🎥 Vídeo MP4 embutido (100% offline)' : '⚡ Streaming direto MP4 (PC/Drive)';
-      switchBtn.textContent = '☁️ Player Drive';
-      pickBtn.classList.toggle('hidden', !!shouldLoop);
+      player.muted = !!shouldLoop;
+      player.playsInline = true;
+      player.preload = 'auto';
+      loadingPill.classList.remove('hidden');
+      player.oncanplay = () => loadingPill.classList.add('hidden');
+      player.onplaying = () => loadingPill.classList.add('hidden');
+      player.onloadeddata = () => loadingPill.classList.add('hidden');
       player.onerror = () => {
+        loadingPill.classList.add('hidden');
         if (driveId && activeVideoMode === 'local') {
-          showToast('Abrindo pelo Player Nuvem do Google Drive...');
-          setVideoModalView('drive', localSrc, driveId, false);
+          showToast('Abrindo pelo Google Drive...');
+          setVideoModalView('drive', localSrc, driveId, shouldLoop);
         }
       };
-      player.play().catch(() => {});
+      player.src = localSrc;
+      player.load();
+      lbl.textContent = shouldLoop ? '🎥 Vídeo MP4 embutido (toque p/ som/tela cheia)' : '⚡ Streaming direto MP4';
+      switchBtn.textContent = '☁️ Player Drive';
+      pickBtn.classList.toggle('hidden', !!shouldLoop || !isLocalHost);
+      player.play().catch(() => {
+        loadingPill.classList.add('hidden');
+      });
     }
   }
 
@@ -570,12 +616,18 @@
   function closeVideoModal() {
     const player = document.getElementById('yogaVideoPlayer');
     const iframe = document.getElementById('driveVideoIframe');
+    const loadingPill = document.getElementById('videoLoadingPill');
     player.pause();
     player.onerror = null;
+    player.oncanplay = null;
+    player.onplaying = null;
+    player.onloadeddata = null;
     if (player.src && player.src.startsWith('blob:')) URL.revokeObjectURL(player.src);
-    player.src = '';
+    player.removeAttribute('src');
+    player.load();
     iframe.src = '';
     iframe.classList.add('hidden');
+    loadingPill.classList.add('hidden');
     player.classList.remove('hidden');
     document.getElementById('videoModal').classList.add('hidden');
   }
@@ -633,7 +685,7 @@
         <div class="ex-summary" data-action="toggle-expand" data-key="${key}">
           <button class="quick-check-btn" data-action="quick-complete-ex" data-day="${dayId}" data-ex="${exId}" title="Concluir exercício">${allDone ? '✓' : ''}</button>
           ${ex.gif
-            ? `<button class="gif-thumb-mini" data-action="open-gif" data-ex="${exId}" title="Ver execução"><img src="${ex.gif}" alt="${escapeHtml(ex.name)}" loading="lazy" /></button>`
+            ? `<button class="gif-thumb-mini" data-action="open-gif" data-ex="${exId}" title="Ver GIF animado"><img src="${getThumbUrl(ex.gif)}" alt="${escapeHtml(ex.name)}" loading="lazy" /></button>`
             : `<button class="gif-thumb-mini custom-placeholder" data-action="open-gif" data-ex="${exId}" title="Ver detalhes">🏋️</button>`
           }
           <div class="ex-sum-info">
@@ -1347,7 +1399,7 @@
         <div class="lib-grid">
           ${list.map((ex) => `
             <div class="lib-card" data-action="open-gif" data-ex="${ex.id}">
-              <div class="lib-card-img">${ex.gif ? `<img src="${ex.gif}" alt="${escapeHtml(ex.name)}" loading="lazy" />` : `<div style="display:grid;place-items:center;height:100%;font-size:32px;background:var(--card-2)">🏋️</div>`}</div>
+              <div class="lib-card-img">${ex.gif ? `<img src="${getThumbUrl(ex.gif)}" alt="${escapeHtml(ex.name)}" loading="lazy" />` : `<div style="display:grid;place-items:center;height:100%;font-size:32px;background:var(--card-2)">🏋️</div>`}</div>
               <div class="lib-card-body">
                 <span class="badge badge-${ex.modality}" style="align-self:flex-start">${DATA.MODALITY_LABELS[ex.modality]}</span>
                 <h3 class="lib-card-title">${escapeHtml(ex.name)}</h3>

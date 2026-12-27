@@ -90,7 +90,8 @@
         </div>
         <button class="icon-btn" id="btnCloseGifModal" aria-label="Fechar">✕</button>
       </div>
-      <div class="modal-gif-stage">
+      <div class="modal-gif-stage" id="modalGifStage">
+        <span id="gifLoadingPill" class="media-loading-pill hidden">⏳ Carregando GIF animado...</span>
         <img id="modalExGif" src="" alt="Demonstração do exercício" />
       </div>
       <div class="modal-body">
@@ -112,13 +113,14 @@
         <button class="icon-btn" id="btnCloseVideoModal" aria-label="Fechar">✕</button>
       </div>
       <div class="video-stage">
-        <video id="yogaVideoPlayer" controls playsinline preload="metadata"></video>
+        <span id="videoLoadingPill" class="media-loading-pill hidden">⏳ Carregando vídeo MP4...</span>
+        <video id="yogaVideoPlayer" controls playsinline muted preload="auto"></video>
         <iframe id="driveVideoIframe" class="drive-iframe hidden" allow="autoplay; fullscreen" allowfullscreen></iframe>
         <div id="videoSourceControls" class="video-controls-bar">
           <span id="videoSourceLabel" class="modal-sub">Reprodução direta</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn btn-sm hidden" id="btnSwitchVideoSource">☁️ Player Drive</button>
-            <a class="btn btn-sm hidden" id="btnOpenInDrive" href="#" target="_blank" rel="noopener">Abrir Drive ↗</a>
+            <a class="btn btn-sm btn-primary hidden" id="btnOpenInDrive" href="#" target="_blank" rel="noopener">▶ Abrir no Google Drive ↗</a>
             <button class="btn btn-sm hidden" id="btnPickFallbackVideo">📁 Arquivo</button>
           </div>
         </div>
